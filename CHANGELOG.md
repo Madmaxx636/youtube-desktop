@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.1
 
 - Sharper thumbnails: lists carry 480x360 pictures with black bars or 320x180 ones; videos and playlist covers now load the 1280x720 version of the same picture (the page falls back to the smaller sizes when YouTube has none). Settings, Appearance: "Sharper thumbnails" turns it off (about a third of the data per thumbnail).
 - The channel-picture watcher no longer wakes up for changes inside the player's own controls (the time counting up), only for changes in the pages.
