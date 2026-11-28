@@ -19,7 +19,7 @@ const SCHEMA = {
     subDefaultOn: false, subLang: 'en', subAllowAuto: true, subSize: 100, subFont: 'sans', subColor: '#ffffff', subBg: '#000000', subBgOpacity: 75, subEdge: 'none',
     miniSize: 'medium', miniCorner: 'bottom-right', miniOnTop: true, miniOpacity: 100, miniFrameless: true, miniOnMinimize: false, miniMargin: 16,
     skin: 'modern', theme: 'dark', accent: '#ff0000', cBg: '#0f0f0f', cSurface: '#272727', cText: '#f1f1f1', cLink: '#3ea6ff', uiScalePct: 100, fontSize: 14, iconSize: 20, density: 'comfortable', css: '',
-    gridSize: 300, sidebarDefault: true, sidebarWidth: 200, sidebarAutoHide: 'never', relatedWidth: 400, toolbarSize: 40, toolLabels: false, showToolbar: false, pbTheater: true, pbCaptions: true, pbSleep: true, pbQuality: true, pbSpeed: false, menuActions: null, nav_home: true, nav_subs: true, nav_playlists: true, nav_history: true, nav_watchlater: true, nav_downloads: true,
+    gridSize: 300, thumbHD: true, sidebarDefault: true, sidebarWidth: 200, sidebarAutoHide: 'never', relatedWidth: 400, toolbarSize: 40, toolLabels: false, showToolbar: false, pbTheater: true, pbCaptions: true, pbSleep: true, pbQuality: true, pbSpeed: false, menuActions: null, nav_home: true, nav_subs: true, nav_playlists: true, nav_history: true, nav_watchlater: true, nav_downloads: true,
     watchRelated: 'side', theater: false, commentsHidden: false, descExpanded: false, showDislikes: true,
     subsView: 'grouped', subsGroupBy: 'date', subsHideWatched: true, subsSort: 'new', subsLayout: 'list',
     sponsorblock: true, sbc_sponsor: true, sbc_selfpromo: true, sbc_interaction: true, sbc_intro: true, sbc_outro: true, sbc_preview: false, sbc_music_offtopic: false, sbc_filler: false,
@@ -194,6 +194,7 @@ const SCHEMA = {
     ] },
     { id: 'layout', label: 'Layout', groups: [
       { title: 'Video grid', items: [
+        { key: 'thumbHD', type: 'toggle', label: 'Sharper thumbnails', hint: 'Loads the 1280x720 picture for each video instead of a small one (about three times the data per thumbnail). Takes effect when lists are loaded again.' },
         { key: 'searchView', type: 'select', label: 'Search results', options: opt(['list', 'List (with descriptions)'], ['grid', 'Grid']), hint: 'You can also switch with the buttons above the results.' },{ key: 'gridSize', type: 'range', label: 'Thumbnail size', min: 200, max: 460, step: 20, unit: ' px' }] },
       { title: 'Sidebar', items: [
         { key: 'sidebarDefault', type: 'toggle', label: 'Show the sidebar' },

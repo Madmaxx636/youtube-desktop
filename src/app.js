@@ -1874,7 +1874,8 @@ document.addEventListener('error', (e) => {
   const img = e.target;
   if (!(img instanceof HTMLImageElement) || !img.src) return;
   if (img.dataset.orig && img.src !== img.dataset.orig) { img.src = img.dataset.orig; return; }
-  const m = /^(.*\/vi\/[\w-]{11}\/)(maxresdefault|sddefault|hqdefault|mqdefault)\.jpg/.exec(img.src);
+  const m = /^(.*\/vi\/[\w-]{11}\/)(hq720|maxresdefault|sddefault|hqdefault|mqdefault)\.jpg/.exec(img.src);
+  if (m && m[2] === 'hq720') { img.src = m[1] + 'hqdefault.jpg'; return; }
   if (m && m[2] !== 'mqdefault') { img.src = m[1] + (m[2] === 'hqdefault' ? 'mqdefault' : 'hqdefault') + '.jpg'; return; }
   if (m) { img.src = m[1] + 'default.jpg'; return; }
   img.style.visibility = 'hidden';

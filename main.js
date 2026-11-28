@@ -162,7 +162,7 @@ function tileVideo(t) {
   return {
     id, title: rt(t.metadata?.tileMetadataRenderer?.title), channel: first && first !== views && first !== published ? first : '',
     channelId: /"browseId":"(UC[\w-]{22})"/.exec(JSON.stringify(t))?.[1] || '', channelThumb: '',
-    views, published, duration, thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, isShort: type === 'TILE_CONTENT_TYPE_SHORTS',
+    views, published, duration, thumb: sharp(`https://i.ytimg.com/vi/${id}/hqdefault.jpg`), isShort: type === 'TILE_CONTENT_TYPE_SHORTS',
     watchedPct: Number((t.header?.tileHeaderRenderer?.thumbnailOverlays || []).map((o) => o.thumbnailOverlayResumePlaybackRenderer?.percentDurationWatched).find((x) => x != null)) || 0,
   };
 }
@@ -192,6 +192,9 @@ const txt = (t) => {
   const s = t.toString?.();
   return s && s !== '[object Object]' ? s : '';
 };
+// Lists carry small pictures (480x360 with black bars, or 320x180); the 1280x720 version of the same picture is much sharper.
+// (The page falls back to the smaller sizes when YouTube has no large one for a video.)
+const sharp = (u) => { if (cfg().thumbHD === false) return u; const m = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)(?:default|mqdefault|hqdefault|hq720|sddefault|maxresdefault)\.jpg(?:\?.*)?$/.exec(u || ''); return m ? m[1] + 'hq720.jpg' : u; };
 const fixUrl = (u) => (typeof u === 'string' && u.startsWith('//') ? 'https:' + u : u || '');
 const thumb = (a) => (a && a.length ? fixUrl(a[a.length - 1].url) : '');
 
@@ -207,7 +210,7 @@ function mapVideo(v) {
     views: txt(v.short_view_count) || txt(v.view_count) || txt(v.overlay_metadata?.secondary_text) || '',
     published: txt(v.published) || '',
     duration: txt(v.duration) || v.length_text?.text || '',
-    thumb: thumb(v.thumbnails) || (Array.isArray(v.thumbnail) ? thumb(v.thumbnail) : '') || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+    thumb: sharp(thumb(v.thumbnails) || (Array.isArray(v.thumbnail) ? thumb(v.thumbnail) : '') || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`),
     isShort: v.type === 'ShortsLockupView' || v.type === 'ReelItem',
     snippet: txt(v.description_snippet) || (v.snippets || []).map((s) => txt(s.text)).join(' '),
     badges: [v.is_live || v.is_upcoming ? (v.is_live ? 'LIVE' : 'UPCOMING') : '', ...(v.badges || []).map((b) => b.label || txt(b.text) || '')].filter(Boolean).slice(0, 4),
@@ -241,7 +244,7 @@ function collectVideos(nodes, out = []) {
       try { channelId = /UC[\w-]{22}/.exec(JSON.stringify(meta?.metadata || {}))?.[0] || ''; } catch {}
       out.push({
         id, title: txt(meta?.title), channel, channelId, channelThumb: fixUrl(meta?.image?.avatar?.image?.[0]?.url),
-        views, published, duration, thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, isShort: false,
+        views, published, duration, thumb: sharp(`https://i.ytimg.com/vi/${id}/hqdefault.jpg`), isShort: false,
       });
     } else {
       const inner = n.contents || n.items || n.content?.contents || n.videos;
@@ -258,9 +261,9 @@ function mapPlaylist(p) {
   if (p.type === 'LockupView') {
     let count = '';
     try { for (const o of p.content_image?.overlays || []) for (const b of o.badges || []) if (/\d/.test(txt(b.text))) count = txt(b.text); } catch {}
-    return { id, title: txt(p.metadata?.title), count, thumb: thumb(p.content_image?.primary_thumbnail?.image) };
+    return { id, title: txt(p.metadata?.title), count, thumb: sharp(thumb(p.content_image?.primary_thumbnail?.image)) };
   }
-  return { id, title: txt(p.title), count: txt(p.video_count) || txt(p.video_count_short) || '', thumb: thumb(p.thumbnails) || thumb(p.thumbnail) };
+  return { id, title: txt(p.title), count: txt(p.video_count) || txt(p.video_count_short) || '', thumb: sharp(thumb(p.thumbnails) || thumb(p.thumbnail)) };
 }
 function collectPlaylists(nodes, out = []) {
   for (const n of nodes || []) {
