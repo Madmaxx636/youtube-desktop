@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The channel-picture watcher no longer wakes up for changes inside the player's own controls (the time counting up), only for changes in the pages.
+
 ## 0.13.0
 
 - Playlists: previous and next buttons beside the play button (Shift+P and Shift+N too), and a playlist panel in the right column with the whole list, the current video highlighted and a counter. Click any entry to jump to it. "Play all", "Shuffle play" and pasted links that carry a playlist (`watch?v=…&list=…`) now all play through the list.

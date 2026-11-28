@@ -812,7 +812,11 @@ function avFill(root) {
   }
 }
 let avT = 0;
-new MutationObserver(() => { clearTimeout(avT); avT = setTimeout(() => avFill(document.body), 150); }).observe(document.body, { childList: true, subtree: true });
+// (changes inside the player's own controls, such as the time counting up, never add a picture: skip those)
+new MutationObserver((muts) => {
+  if (!muts.some((m) => !(m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest?.('#player-box, #pbar, #toast, #gtoast'))) return;
+  clearTimeout(avT); avT = setTimeout(() => avFill(document.body), 150);
+}).observe(document.body, { childList: true, subtree: true });
 document.addEventListener('error', (e) => { // a picture whose address went stale: ask for a fresh one
   const img = e.target; if (!(img instanceof HTMLImageElement) || !img.getAttribute('src')) return;
   if (img.closest('.chan, .sbc, .ss, .sg-head, .mrow') || img.id === 'w-avatar') { img.removeAttribute('src'); delete img.dataset.avTried; clearTimeout(avT); avT = setTimeout(() => avFill(document.body), 150); }
