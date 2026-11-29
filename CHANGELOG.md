@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.2
 
 - Thumbnails (fix for 0.13.1): the 1280x720 "hq720" picture that 0.13.1 asked for is a grey placeholder for many older videos and, for others, a frame YouTube picked instead of the real thumbnail. Lists now ask for the uploader's own full-size thumbnail ("maxresdefault", up to 1280x720) and go back to the normal original (480x360) when a video has none, or when YouTube answers with its small placeholder. Addresses saved by 0.13.1 are corrected as they load.
 
