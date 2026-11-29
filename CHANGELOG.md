@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Music mode: a music-note button in the top bar turns the whole window into a YouTube Music style app until you switch it off (the Video button, or the same note). Home with category chips and "Listen again", Explore, Library (your playlists and liked songs when signed in), search grouped into Songs, Videos, Albums, Artists and Playlists, album, playlist and artist pages with Play and Shuffle, a player bar (seek, volume, shuffle, repeat, like), an Up next queue that keeps filling from YouTube Music's radio, and lyrics. It plays audio only through its own player and pauses the video player while it is on. Space plays and pauses, Alt+Left and Alt+Right skip.
+
 ## 0.13.4
 
 - Watch history now mirrors YouTube's: signed in, the History page shows your account's own list in YouTube's order and keeps loading as you scroll (it stopped after the first page, and mixed in what this app had recorded under separate headings). Each entry has a ✕ that removes it from your YouTube watch history; success is only reported when YouTube confirms it. YouTube gives this sign-in type no watch dates, so there are no day headings. Signed out, History still shows what this app recorded, grouped by day.
