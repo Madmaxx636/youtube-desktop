@@ -1029,3 +1029,5 @@ body.touch .np-row{padding:14px}
 .up-row.cur{background:var(--bg3)}
 .up-n{width:20px;text-align:center;color:var(--fg2);font-size:.8em;flex-shrink:0}
 .up-n .ico{width:12px;height:12px}
+.lrow .hist-rm{position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:16px;background:var(--bg2);color:var(--fg);display:none;align-items:center;justify-content:center}
+.lrow:hover .hist-rm{display:flex}.lrow .hist-rm:hover{background:var(--bg3)}.lrow .hist-rm .ico{width:16px;height:16px}

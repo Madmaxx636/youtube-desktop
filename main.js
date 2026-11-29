@@ -1082,7 +1082,31 @@ const handlers = {
   },
   // YouTube's own resume positions for recently watched videos, so every thumbnail can show its progress bar.
   async 'me:progress'() { const i = await authed(); return tileVideos(await tvPages(i, 'FEhistory', 8)).filter((v) => v.watchedPct > 0).map((v) => ({ id: v.id, pct: v.watchedPct })); },
-  async 'me:history'() { const i = await authed(); return tileVideos(await tvPages(i, 'FEhistory', 2)); },
+  // Your YouTube watch history, in YouTube's own order (newest first), a few pages at a time; `next` continues it. Every video carries the token that removes it.
+  async 'me:history'(cursor) {
+    const i = await authed(), tiles = await tvPages(i, 'FEhistory', 3, cursor ? String(cursor) : null);
+    const seen = new Set(), videos = [];
+    for (const t of tiles) {
+      const v = tileVideo(t); if (!v || seen.has(v.id)) continue; seen.add(v.id);
+      const items = t.onLongPressCommand?.showMenuCommand?.menu?.menuRenderer?.items || [];
+      const rm = items.map((m) => m.menuServiceItemRenderer).find((m) => m && /remove from watch history/i.test(rt(m.text) || ''));
+      v.histToken = rm?.serviceEndpoint?.feedbackEndpoint?.feedbackToken || '';
+      videos.push(v);
+    }
+    return { videos, next: tiles.next || '' };
+  },
+  // Takes one video out of your YouTube watch history (what "Remove from watch history" does on youtube.com).
+  async 'me:historyRemove'(token) {
+    if (!/^[\w-]{20,}$/.test(String(token || ''))) throw new Error('That entry cannot be removed from here.');
+    const i = await authed();
+    const r = await i.actions.execute('/feedback', { feedbackTokens: [String(token)] });
+    const d = r.data || {};
+    if (d.error) throw new Error(d.error.message || 'YouTube refused to remove it.');
+    // only YouTube saying so counts as removed: an answer without "isProcessed: true" for the entry is a failure
+    const fr = d.feedbackResponses;
+    if (!Array.isArray(fr) || !fr.length || !fr.every((x) => x && x.isProcessed === true)) throw new Error('YouTube did not remove it.');
+    return true;
+  },
   async 'me:playlists'() { const i = await authed(); return (await tvPages(i, 'FEplaylist_aggregation', 2)).map(tilePlaylist).filter(Boolean); },
   async 'me:rate'(id, kind) {
     checkId(id);

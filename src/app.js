@@ -632,23 +632,42 @@ function dayLabel(ts) {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 }
 let histFilter = 'all';
+let histMore = null, histBusy = false;
 async function showHistory() {
   navPush('history', {}); view = 'history'; showMain(); grid.hidden = true;
   const box = $('#chan'); box.hidden = false; box.innerHTML = '<div class="hint" style="padding:24px">Loading history…</div>'; setStatus('');
-  let remote = [], err = '';
-  if (signedIn()) { try { remote = await api.meHistory(); } catch (e) { err = e.message; } }
+  let remote = [], err = ''; histMore = null; histBusy = false;
+  if (signedIn()) { try { const r = await api.meHistory(); remote = r.videos; histMore = r.next || null; } catch (e) { err = e.message; } }
   renderHistory(box, remote, err);
 }
-function renderHistory(box, remote, err) {
-  const local = lsGet('history', []), localIds = new Set(local.map((v) => v.id)), groups = [], byLabel = new Map();
-  for (const v of local) {
-    const label = v.at ? dayLabel(v.at) : 'Earlier';
-    if (!byLabel.has(label)) { const g = { label, items: [] }; byLabel.set(label, g); groups.push(g); }
-    byLabel.get(label).items.push(v);
+// A row of the watch history; signed in it also has the button that removes it from your YouTube history.
+function histRow(v, all, wrap) {
+  const row = listRow(v, { big: true, queue: all }); row.dataset.s = (v.title + ' ' + v.channel).toLowerCase();
+  if (v.histToken) {
+    const b = document.createElement('button'); b.className = 'hist-rm'; b.title = 'Remove from watch history'; b.innerHTML = ic('x');
+    b.onclick = async (e) => {
+      e.stopPropagation(); b.disabled = true;
+      try { await api.meHistoryRemove(v.histToken); row.remove(); const l = lsGet('history', []).filter((x) => x.id !== v.id); lsSet('history', l); toast('Removed from your watch history'); }
+      catch (er) { b.disabled = false; toast('Could not remove it: ' + er.message); }
+    };
+    row.appendChild(b);
   }
-  // YouTube's history carries no dates for this sign-in type, so it gets its own section instead of guessed days.
-  const rem = remote.filter((v) => !localIds.has(v.id));
-  if (rem.length) groups.push({ label: local.length ? 'Earlier on your YouTube account' : 'Recently watched on YouTube', items: rem });
+  return row;
+}
+function renderHistory(box, remote, err) {
+  const groups = [];
+  if (signedIn() && !err) {
+    // Signed in: this is YouTube's own list, in its own order and as long as it goes (more loads as you scroll). YouTube gives no watch dates for this
+    // sign-in type, so there are no day headings.
+    groups.push({ label: '', items: remote });
+  } else {
+    const local = lsGet('history', []), byLabel = new Map();
+    for (const v of local) {
+      const label = v.at ? dayLabel(v.at) : 'Earlier';
+      if (!byLabel.has(label)) { const g = { label, items: [] }; byLabel.set(label, g); groups.push(g); }
+      byLabel.get(label).items.push(v);
+    }
+  }
   const paused = !!settings.pauseHistory;
   box.innerHTML = `<div class="hist-wrap"><div class="hist-main"><h1>Watch history</h1>
       <div class="hist-chips">${[['all', 'All'], ['videos', 'Videos'], ['shorts', 'Shorts']].map(([k, l]) => `<button data-f="${k}" class="${histFilter === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -658,13 +677,13 @@ function renderHistory(box, remote, err) {
       <button class="hs-act" id="hs-pause">${ic('pause')}<span>${paused ? 'Turn on watch history' : 'Pause watch history'}</span></button>
       <a class="hs-link" data-url="https://myactivity.google.com/product/youtube">${ic('gear')}<span>Manage all history</span></a>
       <div class="hs-sub"><a data-url="https://www.youtube.com/feed/history/comment_history">Comments</a><a data-url="https://www.youtube.com/feed/history/community_history">Posts</a><a data-url="https://www.youtube.com/feed/history/live_chat_history">Live chat</a></div>
-      <div class="hs-note">${paused ? 'Watch history is paused: videos you watch in this app are not being recorded.' : signedIn() ? 'Clearing removes what this app recorded. Your YouTube account history is managed on youtube.com.' : 'History is kept on this computer.'}</div></aside></div>`;
+      <div class="hs-note">${paused ? 'Watch history is paused: videos you watch in this app are not being recorded.' : signedIn() ? 'This is your YouTube watch history (the ✕ on a video removes it from your account). YouTube gives this app no watch dates, so there are no day headings. "Clear all" here only clears what this app marked locally; clear your account history on youtube.com.' : 'History is kept on this computer.'}</div></aside></div>`;
   const wrap = $('#hist-groups');
-  if (!groups.length) wrap.innerHTML = `<div class="hint" style="padding:24px 0">${err ? 'Could not load your YouTube history: ' + esc(err) : 'Nothing here yet. Videos you watch will show up here.'}</div>`;
+  if (!groups.length || !groups.some((g) => g.items.length)) wrap.innerHTML = `<div class="hint" style="padding:24px 0">${err ? 'Could not load your YouTube history: ' + esc(err) : 'Nothing here yet. Videos you watch will show up here.'}</div>`;
   const all = groups.flatMap((g) => g.items);
   for (const g of groups) {
-    const sec = document.createElement('section'); sec.className = 'hist-group'; sec.innerHTML = `<h2>${esc(g.label)}</h2>`;
-    for (const v of g.items) { const row = listRow(v, { big: true, queue: all }); row.dataset.s = (v.title + ' ' + v.channel).toLowerCase(); sec.appendChild(row); }
+    const sec = document.createElement('section'); sec.className = 'hist-group'; sec.innerHTML = g.label ? `<h2>${esc(g.label)}</h2>` : '';
+    for (const v of g.items) sec.appendChild(histRow(v, all, wrap));
     wrap.appendChild(sec);
   }
   const apply = () => {
@@ -680,6 +699,22 @@ function renderHistory(box, remote, err) {
   };
   box.querySelectorAll('.hist-chips button').forEach((b) => (b.onclick = () => { histFilter = b.dataset.f; box.querySelectorAll('.hist-chips button').forEach((x) => x.classList.toggle('on', x === b)); apply(); }));
   $('#hs-q').oninput = apply; apply();
+  // YouTube's history goes on far past the first page: load the next one when the end comes into view.
+  const sentinel = document.createElement('div'); sentinel.className = 'hint'; sentinel.style.cssText = 'padding:16px 0;text-align:center';
+  const sec0 = wrap.querySelector('.hist-group');
+  const loadMore = async () => {
+    if (!histMore || histBusy || !sec0 || view !== 'history') return; histBusy = true; sentinel.textContent = 'Loading more…';
+    try {
+      const r = await api.meHistory(histMore); histMore = r.next || null;
+      const have = new Set([...sec0.querySelectorAll('.lrow')].map((x) => x._v.id));
+      for (const v of r.videos) if (!have.has(v.id)) { all.push(v); sec0.appendChild(histRow(v, all, wrap)); }
+      apply();
+    } catch { histMore = null; }
+    histBusy = false; sentinel.textContent = histMore ? '' : 'That is all of your watch history.';
+    if (histMore) io.observe(sentinel);
+  };
+  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.unobserve(sentinel); loadMore(); } }, { rootMargin: '600px' });
+  if (signedIn() && sec0 && !err) { wrap.appendChild(sentinel); sentinel.textContent = histMore ? '' : (remote.length ? 'That is all of your watch history.' : ''); if (histMore) io.observe(sentinel); }
   $('#hs-clear').onclick = () => { if (confirm('Clear what this app recorded in your watch history, including watched marks and resume positions?')) { for (const k of ['history', 'watched', 'progress']) localStorage.removeItem(k); applyBars(); showHistory(); } };
   $('#hs-pause').onclick = async () => { await save({ pauseHistory: !settings.pauseHistory }); renderHistory(box, remote, err); };
 }

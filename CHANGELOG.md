@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Watch history now mirrors YouTube's: signed in, the History page shows your account's own list in YouTube's order and keeps loading as you scroll (it stopped after the first page, and mixed in what this app had recorded under separate headings). Each entry has a ✕ that removes it from your YouTube watch history; success is only reported when YouTube confirms it. YouTube gives this sign-in type no watch dates, so there are no day headings. Signed out, History still shows what this app recorded, grouped by day.
+
 ## 0.13.3
 
 - Thumbnails, for real this time: for many videos (your Skyrim list) YouTube's 1280x720 pictures ("hq720" in 0.13.1, "maxresdefault" in 0.13.2) are a stale frame it picked long ago, not the uploader's thumbnail, and for others a grey placeholder. The normal 480x360 picture is the real one, and "sddefault" (640x480) is exactly the same picture one step larger that exists for every video, so that is what lists use now (the normal one when it is missing). Addresses saved by 0.13.0 to 0.13.2 are corrected as they load. Checked against the real thumbnails of the videos that showed wrong.
