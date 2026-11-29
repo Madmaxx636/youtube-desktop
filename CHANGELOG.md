@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.3
 
 - Thumbnails, for real this time: for many videos (your Skyrim list) YouTube's 1280x720 pictures ("hq720" in 0.13.1, "maxresdefault" in 0.13.2) are a stale frame it picked long ago, not the uploader's thumbnail, and for others a grey placeholder. The normal 480x360 picture is the real one, and "sddefault" (640x480) is exactly the same picture one step larger that exists for every video, so that is what lists use now (the normal one when it is missing). Addresses saved by 0.13.0 to 0.13.2 are corrected as they load. Checked against the real thumbnails of the videos that showed wrong.
 
