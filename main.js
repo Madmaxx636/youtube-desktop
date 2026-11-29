@@ -192,9 +192,9 @@ const txt = (t) => {
   const s = t.toString?.();
   return s && s !== '[object Object]' ? s : '';
 };
-// Lists carry small pictures (480x360 with black bars, or 320x180); the uploader's own full-size thumbnail (maxresdefault, up to 1280x720) is much sharper. (hq720 is not used: for many videos it is a placeholder or a frame YouTube picked.)
-// (The page falls back to the smaller sizes when YouTube has no large one for a video.)
-const sharp = (u) => { if (cfg().thumbHD === false) return u; const m = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)(?:default|mqdefault|hqdefault|hq720|sddefault|maxresdefault)\.jpg(?:\?.*)?$/.exec(u || ''); return m ? m[1] + 'maxresdefault.jpg' : u; };
+// Lists carry small pictures (480x360, or 320x180 with a signature); sddefault is the same picture at 640x480 and exists for every video.
+// (maxresdefault and hq720 are NOT used: for many videos they are a stale frame YouTube picked, not the uploader's thumbnail, or a grey placeholder.)
+const sharp = (u) => { if (cfg().thumbHD === false) return u; const m = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)(?:default|mqdefault|hqdefault|hq720|sddefault|maxresdefault)\.jpg(?:\?.*)?$/.exec(u || ''); return m ? m[1] + 'sddefault.jpg' : u; };
 const fixUrl = (u) => (typeof u === 'string' && u.startsWith('//') ? 'https:' + u : u || '');
 const thumb = (a) => (a && a.length ? fixUrl(a[a.length - 1].url) : '');
 

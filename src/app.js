@@ -1870,22 +1870,22 @@ async function applyDeArrow(root, v) {
 }
 
 // A thumbnail that fails to load falls back: DeArrow image -> original -> smaller YouTube sizes -> hidden.
-// YouTube answers a missing full-size thumbnail with a grey 120x90 placeholder picture (and sometimes a 404): either way go back to the normal original.
-// Addresses saved by version 0.13.0 (hq720: often a placeholder or a frame YouTube chose) are moved to the original full-size one.
+// Pictures saved by 0.13.0 to 0.13.2 asked for hq720 or maxresdefault, which for many videos is a stale frame instead of the thumbnail: use sddefault
+// (the same picture as the normal one, 640x480) for them. A missing one comes as a small grey placeholder (or a 404): then the normal original is used.
 document.addEventListener('load', (e) => {
   const img = e.target;
   if (!(img instanceof HTMLImageElement) || !img.src) return;
-  const m = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)(maxresdefault|hq720)\.jpg(\?.*)?$/.exec(img.src);
+  const m = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)(sddefault|maxresdefault|hq720)\.jpg(\?.*)?$/.exec(img.src);
   if (!m) return;
-  if (m[2] === 'hq720' && !img.dataset.mx) { img.dataset.mx = '1'; img.src = m[1] + 'maxresdefault.jpg'; return; }
-  if (img.naturalWidth <= 320 && img.naturalHeight <= 180) img.src = m[1] + 'hqdefault.jpg';
+  if (m[2] !== 'sddefault' && !img.dataset.sd) { img.dataset.sd = '1'; img.src = m[1] + 'sddefault.jpg'; return; }
+  if (m[2] === 'sddefault' && img.naturalWidth <= 320) img.src = m[1] + 'hqdefault.jpg';
 }, true);
 document.addEventListener('error', (e) => {
   const img = e.target;
   if (!(img instanceof HTMLImageElement) || !img.src) return;
   if (img.dataset.orig && img.src !== img.dataset.orig) { img.src = img.dataset.orig; return; }
   const m = /^(.*\/vi\/[\w-]{11}\/)(hq720|maxresdefault|sddefault|hqdefault|mqdefault)\.jpg/.exec(img.src);
-  if (m && (m[2] === 'hq720' || m[2] === 'maxresdefault')) { img.src = m[1] + 'hqdefault.jpg'; return; }
+  if (m && (m[2] === 'hq720' || m[2] === 'maxresdefault' || m[2] === 'sddefault')) { img.src = m[1] + 'hqdefault.jpg'; return; }
   if (m && m[2] !== 'mqdefault') { img.src = m[1] + (m[2] === 'hqdefault' ? 'mqdefault' : 'hqdefault') + '.jpg'; return; }
   if (m) { img.src = m[1] + 'default.jpg'; return; }
   img.style.visibility = 'hidden';
