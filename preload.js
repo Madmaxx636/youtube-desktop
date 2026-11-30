@@ -60,6 +60,8 @@ contextBridge.exposeInMainWorld('api', {
   muPlaylist: (id) => call('mu:playlist', id),
   muUpNext: (v, p) => call('mu:upnext', v, p),
   muLyrics: (v) => call('mu:lyrics', v),
+  muLibrary: () => call('mu:library'),
+  muPrivate: (id, c) => call('mu:private', id, c),
   mePlaylists: () => call('me:playlists'),
   rate: (id, k) => call('me:rate', id, k),
   subscribe: (c, on) => call('me:subscribe', c, on),

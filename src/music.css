@@ -60,3 +60,4 @@
 .mu-end{display:flex;align-items:center;justify-content:flex-end;gap:4px}.mu-vol{display:flex;align-items:center;gap:6px;color:var(--mdim);margin:0 8px}.mu-vol input{width:90px;accent-color:#fff}
 /* the normal app steps aside while music mode is on */
 body.music-on{overflow:hidden}
+.mu-more{display:flex;justify-content:center;padding:16px 0 30px}

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Music mode's Library is now your real YouTube Music library when you are signed in: Liked music (90 songs at a time with a Show more button), your playlists, the albums you saved, and your artists. Before, it showed your ordinary video playlists.
+
 ## 0.14.0
 
 - Music mode: a music-note button in the top bar turns the whole window into a YouTube Music style app until you switch it off (the Video button, or the same note). Home with category chips and "Listen again", Explore, Library (your playlists and liked songs when signed in), search grouped into Songs, Videos, Albums, Artists and Playlists, album, playlist and artist pages with Play and Shuffle, a player bar (seek, volume, shuffle, repeat, like), an Up next queue that keeps filling from YouTube Music's radio, and lyrics. It plays audio only through its own player and pauses the video player while it is on. Space plays and pauses, Alt+Left and Alt+Right skip.

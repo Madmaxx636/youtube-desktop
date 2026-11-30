@@ -26,7 +26,7 @@
   const thumb = (u) => (u ? `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.classList.add('noimg')">` : '<img class="noimg" alt="">');
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const dataOf = (el) => { const t = el.closest('[data-i]'); return t ? JSON.parse(t.dataset.i) : null; };
-  const pack = (it) => esc(JSON.stringify({ kind: it.kind, id: it.id, title: it.title, sub: it.sub, thumb: it.thumb }));
+  const pack = (it) => esc(JSON.stringify({ kind: it.kind, id: it.id, title: it.title, sub: it.sub, thumb: it.thumb, auth: it.auth || undefined }));
 
   // ---------- pages ----------
   async function fill(host, load, render) {
@@ -73,9 +73,16 @@
   function libraryPage() {
     const h = document.createElement('div');
     if (!signed()) { h.innerHTML = '<div class="mu-empty"><h3>Sign in to see your library</h3><p>Your liked songs and playlists show up here.</p></div>'; return h; }
-    fill(h, async () => ({ pls: await api.mePlaylists() }), (r) => {
-      const items = r.pls.filter((p) => !['WL'].includes(p.id)).map((p) => ({ kind: 'playlist', id: p.id, title: p.id === 'LL' ? 'Liked songs' : p.title, sub: p.meta || 'Playlist', thumb: p.thumb }));
-      const rec = store.get('mu.recent', []);
+    fill(h, async () => { try { return { lib: await api.muLibrary() }; } catch (er) { return { pls: await api.mePlaylists() }; } }, (r) => {
+      const rec = store.get('mu.recent', []), out = [];
+      if (r.lib) {
+        const L = r.lib, liked = L.liked || { kind: 'playlist', id: 'LM', auth: true, title: 'Liked music', sub: 'Auto playlist' };
+        out.push(shelf({ title: 'Your library', items: [liked] }));
+        if (rec.length) out.push(shelf({ title: 'Recently played', items: rec.slice(0, 20) }));
+        for (const [t, k] of [['Playlists', 'playlists'], ['Albums', 'albums'], ['Artists', 'artists']]) if (L[k].length) out.push(shelf({ title: t, items: L[k] }));
+        return out;
+      }
+      const items = r.pls.filter((p) => p.id !== 'WL').map((p) => ({ kind: 'playlist', id: p.id, title: p.id === 'LL' ? 'Liked songs' : p.title, sub: p.meta || 'Playlist', thumb: p.thumb }));
       return [rec.length ? shelf({ title: 'Recently played', items: rec.slice(0, 20) }) : null, shelf({ title: 'Playlists', items })];
     });
     return h;
@@ -101,14 +108,29 @@
     a.children[0].onclick = () => tracks.length && playList(tracks, 0);
     a.children[1].onclick = () => { if (!tracks.length) return; M.shuffle = true; paintBar(); playList(tracks, Math.floor(Math.random() * tracks.length)); };
   }
-  function trackPage(seed, load) {
+  function trackPage(seed, load, paged) {
     const h = document.createElement('div'); const hd = header(seed.title, seed.sub, seed.thumb); const b = document.createElement('div'); h.append(hd, b);
     fill(b, load, (a) => {
       $('h1', hd).textContent = a.title || seed.title || ''; $('p', hd).textContent = [a.artist, a.sub].filter(Boolean).join(' • ') || seed.sub || '';
       if (a.thumb) $('.mu-cover', hd).innerHTML = thumb(a.thumb);
       if (a.artistId) { $('p', hd).classList.add('link'); $('p', hd).onclick = () => open('artist', { id: a.artistId, title: a.artist }); }
+      if (paged && seed.sub) $('p', hd).textContent = seed.sub;
       actions(hd, a.tracks); const n = reg(a.tracks);
-      return [el(`<div class="mu-list">${a.tracks.map((t, i) => row(t, n, { index: i + 1 })).join('')}</div>`), a.description ? el(`<p class="mu-desc">${esc(a.description)}</p>`) : null];
+      const list = el(`<div class="mu-list">${a.tracks.map((t, i) => row(t, n, { index: i + 1 })).join('')}</div>`), out = [list];
+      if (paged && a.next) {   // long lists of your own come in pieces: the button reads the next piece into the same queue
+        let cursor = a.next; const more = el('<div class="mu-more"><button class="mu-pill">Show more</button></div>'), btn = $('button', more);
+        btn.onclick = async () => {
+          btn.disabled = true; btn.textContent = 'Loading…';
+          try {
+            const r = await api.muPrivate(seed.id, cursor), have = new Set(a.tracks.map((x) => x.id));
+            for (const t of r.tracks.filter((x) => !have.has(x.id))) { a.tracks.push(t); list.insertAdjacentHTML('beforeend', row(t, n, { index: a.tracks.length })); }
+            cursor = r.next; if (!cursor) more.remove(); else { btn.disabled = false; btn.textContent = 'Show more'; } mark();
+          } catch { btn.disabled = false; btn.textContent = 'Try again'; }
+        };
+        out.push(more);
+      }
+      if (a.description) out.push(el(`<p class="mu-desc">${esc(a.description)}</p>`));
+      return out;
     });
     return h;
   }
@@ -127,7 +149,7 @@
   function show(page) { pageEl.replaceChildren(page); pageEl.scrollTop = 0; markNav(); mark(); }
   function open(kind, seed) {
     M.stack.push({ kind, seed });
-    const make = { album: () => trackPage(seed, () => api.muAlbum(seed.id)), playlist: () => trackPage(seed, () => api.muPlaylist(seed.id)), artist: () => artistPage(seed), search: () => searchPage(seed.q) }[kind];
+    const make = { album: () => trackPage(seed, () => api.muAlbum(seed.id)), playlist: () => trackPage(seed, () => (seed.auth ? api.muPrivate(seed.id) : api.muPlaylist(seed.id)), seed.auth), artist: () => artistPage(seed), search: () => searchPage(seed.q) }[kind];
     show(make()); $('#mu-back').hidden = false;
   }
   function tab(t) { M.tab = t; M.stack = []; $('#mu-back').hidden = true; show({ home: homePage, explore: explorePage, library: libraryPage }[t]()); }
