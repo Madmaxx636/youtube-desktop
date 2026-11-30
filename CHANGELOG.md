@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Comments are more reliable: the comment list is kept when "Show more" fails on a dropped connection (so "Try again" works instead of saying the list expired), a failed first request right after start-up is retried, a second way of asking is used when YouTube answers the first with an empty page, and videos with comments turned off now say so instead of showing an error. The error message now says what went wrong.
+
 - Music mode's Library is now your real YouTube Music library when you are signed in: Liked music (90 songs at a time with a Show more button), your playlists, the albums you saved, and your artists. Before, it showed your ordinary video playlists.
 
 ## 0.14.0

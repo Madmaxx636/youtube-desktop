@@ -1783,7 +1783,8 @@ async function loadComments(id, more) {
     updateCommentNote(); filterComments();
   } catch (e) {
     if (!current || current.id !== id) return;
-    moreBox.innerHTML = `<div class="hint">Could not load comments. <button id="c-retry" class="link">Try again</button></div>`;
+    if (/turned off|not available/i.test(String(e.message))) { moreBox.innerHTML = `<div class="hint">${/turned off/i.test(e.message) ? 'Comments are turned off for this video.' : 'Comments are not available for this video.'}</div>`; return; }
+    moreBox.innerHTML = `<div class="hint">Could not load comments${e.message ? ' (' + String(e.message).replace(/^Error invoking remote method [^:]+: Error: /, '').slice(0, 90).replace(/[<&]/g, '') + ')' : ''}. <button id="c-retry" class="link">Try again</button></div>`;
     $('#c-retry').onclick = () => loadComments(id, more);
   }
 }

@@ -72,7 +72,9 @@ function resetSession() { yt = null; ytPromise = null; ytAuth = null; authPromis
 // broke every request while signed in.
 async function innertube() {
   if (yt) return yt;
-  if (!ytPromise) ytPromise = import('youtubei.js').then(({ Innertube }) => Innertube.create({ generate_session_locally: true })).catch((e) => { ytPromise = null; throw e; });
+  if (!ytPromise) ytPromise = import('youtubei.js').then(async ({ Innertube }) => {
+    for (let n = 0; ; n++) { try { return await Innertube.create({ generate_session_locally: true }); } catch (e) { if (n >= 2) throw e; await new Promise((r) => setTimeout(r, 600 * (n + 1))); } }   // the first request after a start sometimes drops
+  }).catch((e) => { ytPromise = null; throw e; });
   yt = await ytPromise;
   return yt;
 }
@@ -834,6 +836,27 @@ function pumpPrefetch() {
     Promise.allSettled([videoInfo(id), streamP]).finally(() => { prefetching--; pumpPrefetch(); });
   }
 }
+// The first page of comments. youtubei.js builds the comments request token itself, and for some videos YouTube answers that with an empty page
+// ("The comments page did not have any content"). The website instead takes the token from the watch page, so that is the second way to ask.
+async function firstComments(i, id, sort) {
+  const newest = sort === 'NEWEST_FIRST';
+  let lastErr;
+  for (let n = 0; n < 2; n++) {   // a dropped connection is common enough to ask once more
+    try { return await i.getComments(id, newest ? 'NEWEST_FIRST' : 'TOP_COMMENTS'); }
+    catch (e) { lastErr = e; if (!/fetch failed|ECONN|ETIMEDOUT|socket|network/i.test(String(e && (e.message || e)))) break; await new Promise((r) => setTimeout(r, 500)); }
+  }
+  try {
+    const { YT } = await import('youtubei.js');
+    const nx = await i.actions.execute('/next', { videoId: id, parse: false });
+    const s = JSON.stringify(nx.data);
+    let tok = newest ? /"title":"Newest first"[\s\S]{0,800}?"token":"([^"]+)"/.exec(s)?.[1] : null;
+    if (!tok) tok = /"sectionIdentifier":"comment-item-section"[\s\S]{0,4000}?"token":"([^"]+)"/.exec(s)?.[1];
+    if (!tok) throw new Error(/isn.t available|unavailable/i.test(s) ? 'This video is not available.' : 'Comments are turned off for this video.');
+    const res = await i.actions.execute('/next', { continuation: tok });
+    return new YT.Comments(i.actions, res.data);
+  } catch (e2) { throw e2; }
+}
+
 const handlers = {
   async 'yt:home'(seeds) {
     // Signed in: your real recommendations from the TV home page.
@@ -877,9 +900,11 @@ const handlers = {
     let feed, first = false;
     if (cont) {
       const prev = commentFeeds.get(cont); if (!prev) throw new Error('That list expired. Reload the comments.');
-      commentFeeds.delete(cont); feed = await prev.getContinuation();
+      // the list stays available until the next page has really arrived, so "Try again" after a dropped connection still works
+      for (let n = 0; ; n++) { try { feed = await prev.getContinuation(); break; } catch (e) { if (n >= 1 || !/fetch failed|ECONN|ETIMEDOUT|socket|network/i.test(String(e && e.message))) throw e; await new Promise((r) => setTimeout(r, 500)); } }
+      commentFeeds.delete(cont);
     } else {
-      feed = await (await innertube()).getComments(id, sort === 'NEWEST_FIRST' ? 'NEWEST_FIRST' : 'TOP_COMMENTS'); first = true;
+      feed = await firstComments(await innertube(), id, sort); first = true;
     }
     let more = null;
     if (feed.has_continuation) { more = crypto.randomBytes(6).toString('hex'); commentFeeds.set(more, feed); capMap(commentFeeds, 30); }
