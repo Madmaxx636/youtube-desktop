@@ -2149,6 +2149,7 @@ function playNext(manual) {
 
 // ---------- media keys / tray / mini ----------
 api.onMedia((c) => {
+  if (window.musicMode && window.musicMode.active() && window.musicMode.media(c)) return;   // media keys belong to the music while music mode is on
   if (c === 'toggle') video.paused ? video.play() : video.pause();
   else if (c === 'next') playNext(true);
   else if (c === 'prev') playPrev();
@@ -3011,6 +3012,7 @@ function showShortcuts() {
   ov.addEventListener('mousedown', (e) => { if (e.target === ov) ov.remove(); }); ov.querySelector('.dclose').onclick = () => ov.remove();
 }
 document.addEventListener('keydown', (e) => {
+  if (window.musicMode && window.musicMode.active()) return;   // music mode has its own keys; the video player's must not act on the hidden player
   const modal = $('#dmodal') || $('#hmodal');
   if (modal) { if (e.key === 'Escape' || e.key === '?') modal.remove(); return; }
   if (!$('#settings').hidden) { if (e.key === 'Escape') $('#settings').hidden = true; return; }

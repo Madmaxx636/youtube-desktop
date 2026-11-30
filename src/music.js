@@ -289,6 +289,7 @@
     btn.onclick = toggleMode; const top = $('#top'); top.insertBefore(btn, $('#perf-chip') || $('#bell-btn'));
     if (store.get('mu.on', false)) enter();
   }
-  window.musicMode = { toggle: toggleMode, enter, leave, active: () => M.on };
+  const media = (c) => { if (!M.on || !M.now) return false; if (c === 'toggle') toggle(); else if (c === 'next') next(false); else if (c === 'prev') prev(); else return false; return true; };
+  window.musicMode = { toggle: toggleMode, enter, leave, active: () => M.on, media };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
