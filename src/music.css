@@ -1,7 +1,7 @@
 /* Music mode: a dark YouTube Music style layer over the whole window. */
 #music-btn{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:transparent;border:0;color:inherit;cursor:pointer}
 #music-btn:hover{background:rgba(128,128,128,.2)}
-#music{--mbg:#030303;--mfg:#fff;--mdim:#aaa;--mline:rgba(255,255,255,.12);--mred:#ff0033;position:fixed;inset:0;z-index:900;background:var(--mbg);color:var(--mfg);display:flex;flex-direction:column;font:14px/1.4 system-ui,sans-serif}
+#music{--mbg:#030303;--mfg:#fff;--mdim:#aaa;--mline:rgba(255,255,255,.12);--mred:#ff0033;position:fixed;inset:0;z-index:36;background:var(--mbg);color:var(--mfg);display:flex;flex-direction:column;font:14px/1.4 system-ui,sans-serif}
 #music[hidden]{display:none}
 #music button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #music svg{flex:none}

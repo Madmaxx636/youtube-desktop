@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Music mode: messages ("Sign in to like songs", "Could not play …"), the sign-in window, Settings and the account menu now show on top of the music screen. They were hidden behind it before.
 - Music mode: Space, the arrow keys and the keyboard media keys now control the music only. Before, they also acted on the hidden video player (Space would start the paused video playing behind the music).
 
 ## 0.14.1
