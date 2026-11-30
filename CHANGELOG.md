@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.1
 
 - Comments are more reliable: the comment list is kept when "Show more" fails on a dropped connection (so "Try again" works instead of saying the list expired), a failed first request right after start-up is retried, a second way of asking is used when YouTube answers the first with an empty page, and videos with comments turned off now say so instead of showing an error. The error message now says what went wrong.
 
