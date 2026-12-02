@@ -64,6 +64,26 @@ const keyringOk = () => { try { return safeStorage.isEncryptionAvailable() && sa
 const seal = (o) => { const j = JSON.stringify(o); return keyringOk() ? { enc: true, data: safeStorage.encryptString(j).toString('base64') } : { enc: false, data: j }; };
 const unseal = (r) => JSON.parse(r.enc ? safeStorage.decryptString(Buffer.from(r.data, 'base64')) : r.data);
 
+// Network fallback. Node's own fetch (used by youtubei.js and the rest of the main process) keeps connections open between requests; after the
+// network changes under it (a VPN reconnecting, waking from sleep, switching Wi-Fi) those connections can be dead, and every request fails with
+// "fetch failed" for a while (users saw video details, chapters, transcripts, comments and history all fail together). When that happens the
+// request is sent again through Chromium's network stack (Electron's net.fetch), which follows network changes and the system's proxy and VPN.
+const nodeFetch = globalThis.fetch;
+const netStats = { fallbacks: 0, lastCause: '' };
+if (HIDDEN) globalThis.__failNodeFetch = +process.env.YT_TEST_FAILFETCH || 0;   // test mode: the first N requests through Node fail as if the connection were dead
+const fetchCause = (e) => { const c = e && e.cause; return String((c && (c.code || c.message)) || (e && e.message) || e).slice(0, 80); };
+globalThis.fetch = async (input, init) => {
+  const again = typeof Request !== 'undefined' && input instanceof Request ? input.clone() : input;   // a Request's body can only be read once
+  try { if (HIDDEN && globalThis.__failNodeFetch > 0) { globalThis.__failNodeFetch--; throw new TypeError('fetch failed', { cause: { code: 'TEST_DEAD_SOCKET' } }); } return await nodeFetch(input, init); }   // (test mode can make Node's fetch fail)
+  catch (e) {
+    if (!(e instanceof TypeError) || !/fetch failed/i.test(e.message) || (init && init.signal && init.signal.aborted) || !app.isReady()) throw e;
+    netStats.fallbacks++; netStats.lastCause = fetchCause(e);
+    dlog('warn', `network: ${netStats.lastCause}; sent again through Chromium`);
+    try { return await require('electron').net.fetch(again, init); }
+    catch (e2) { dlog('warn', 'network: Chromium could not reach it either: ' + fetchCause(e2)); throw e; }
+  }
+};
+
 let ytPromise = null, ytAuth = null, authPromise = null, pendingLogin = null;
 function resetSession() { yt = null; ytPromise = null; ytAuth = null; authPromise = null; }
 
@@ -585,6 +605,7 @@ function sweepStreams(activeIdleMs = 20 * 60 * 1000) {
 }
 setInterval(sweepStreams, 60 * 1000).unref();
 if (HIDDEN) globalThis.__sweep = sweepStreams; // test mode only: lets a test act as if the player had been idle for a long time
+if (HIDDEN) globalThis.__netStats = netStats;
 if (HIDDEN) globalThis.__dropKind = (kind) => { for (const [t, st] of streamsMap) if (st.mime.startsWith(kind)) removeStream(t); }; // test mode only: makes a stream's address stop working, as if it had expired
 async function handleProxy(req, res) {
   // The player runs the sound through Web Audio (stable audio), which needs the stream to be cross-origin readable.
@@ -745,6 +766,15 @@ async function statsPing(i, url, client, params) {
 // ---------- resolving a video: details (youtubei) and stream addresses (yt-dlp), each asked once and remembered ----------
 const relInfos = new Map(); // the loaded video pages, kept so more suggested videos can be fetched from them
 const infoCache = new Map(), captionUrls = new Map(), resolveCache = new Map();
+// The caption list from the signed-in (TV) player. Read only: the same request the player makes, nothing is reported to YouTube.
+async function signedInCaptions(id) {
+  const i = await authed();
+  const raw = await i.actions.execute('/player', { videoId: id, contentCheckOk: true, racyCheckOk: true, parse: false,
+    playbackContext: { contentPlaybackContext: { html5Preference: 'HTML5_PREF_WANTS', signatureTimestamp: tvSts(i) } } });
+  const d = raw.data || raw;
+  return (d.captions?.playerCaptionsTracklistRenderer?.captionTracks || []).filter((t) => t.baseUrl && t.languageCode)
+    .map((t) => ({ lang: t.languageCode, auto: t.kind === 'asr', url: t.baseUrl, name: (t.name && (t.name.simpleText || (t.name.runs || []).map((x) => x.text).join(''))) || t.languageCode }));
+}
 let prefetching = 0;
 function videoInfo(id) {
   const hit = infoCache.get(id);
@@ -782,9 +812,14 @@ function videoInfo(id) {
     };
     // Captions come with the details, so no second yt-dlp run is needed just to list them.
     const tracks = (info.captions?.caption_tracks || []).filter((t) => t.base_url && t.language_code);
-    captionUrls.set(id, tracks.map((t) => ({ lang: t.language_code, auto: t.kind === 'asr', url: t.base_url })));
+    let list = tracks.map((t) => ({ lang: t.language_code, auto: t.kind === 'asr', url: t.base_url, name: String(t.name?.text || t.language_code) }));
+    // When YouTube refuses the anonymous player (it does for many VPN and shared addresses: "Sign in to confirm you're not a bot") the details
+    // still come but the captions do not. Signed in, the TV player answers and lists them.
+    if (!list.length && acc.read().active) { try { list = await signedInCaptions(id); } catch (e) { dlog('warn', 'captions through the sign-in: ' + (e.message || e)); } }
+    captionUrls.set(id, list.map((t) => ({ lang: t.lang, auto: t.auto, url: t.url })));
     capMap(captionUrls, 60);
-    r.captionTracks = tracks.map((t) => ({ lang: t.language_code, name: String(t.name?.text || t.language_code).replace(/\s*\(auto-generated\)/i, ' (auto)'), auto: t.kind === 'asr' }));
+    // (no list at all is left undefined, so the page asks again and the yt-dlp fallback gets its turn)
+    if (list.length) r.captionTracks = list.map((t) => ({ lang: t.lang, name: t.name.replace(/\s*\(auto-generated\)/i, ' (auto)'), auto: t.auto }));
     return r;
   })();
   infoCache.set(id, { p, at: Date.now() }); capMap(infoCache, 40);
@@ -1173,7 +1208,7 @@ const handlers = {
   },
   async 'yt:subs-list'(id) {
     checkId(id);
-    try { return (await videoInfo(id)).captionTracks || []; } catch {}
+    try { const l = (await videoInfo(id)).captionTracks; if (l && l.length) return l; } catch {}
     // (fallback) ask yt-dlp
     const d = JSON.parse(await ytdlp(['-J', '--skip-download', '--no-playlist', `https://www.youtube.com/watch?v=${id}`]));
     const manual = Object.keys(d.subtitles || {}).filter((k) => k !== 'live_chat').map((k) => ({ lang: k, name: d.subtitles[k]?.[0]?.name || k, auto: false }));
@@ -1551,7 +1586,7 @@ for (const [name, fn] of Object.entries(handlers)) {
   ipcMain.handle(name, async (_e, ...args) => {
     const t0 = Date.now();
     try { const data = await fn(...args); if (devVerbose && !name.startsWith('dev:')) dlog('debug', `${name} ok in ${Date.now() - t0} ms`); return { ok: true, data }; }
-    catch (err) { dlog('warn', `${name} failed after ${Date.now() - t0} ms: ${err.message || err}`); return { ok: false, error: String(err.message || err) }; }
+    catch (err) { dlog('warn', `${name} failed after ${Date.now() - t0} ms: ${err.message || err}${err && err.cause ? ' (' + fetchCause(err) + ')' : ''}`); return { ok: false, error: String(err.message || err) }; }
   });
 }
 

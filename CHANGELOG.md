@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixes video details, chapters, comments, history and subscriptions failing with "fetch failed". The cause: the app's background requests use Node's network code, which gives up when YouTube answers with very large headers (it does for many VPN addresses) and can be left with dead connections after a VPN reconnects or the computer wakes. Such a request is now sent again through Chromium's network code, the same one the window uses, and the log says when that happened.
+- Captions and the transcript come back when YouTube refuses the anonymous player ("Sign in to confirm you're not a bot", common on VPNs): signed in, the caption list is taken from the signed-in player. Signed out, the yt-dlp fallback now really runs instead of the list staying empty.
+- The log now includes the underlying network error (for example a timeout or a reset connection) next to "fetch failed".
+
 ## 0.14.2
 
 - Music mode: messages ("Sign in to like songs", "Could not play …"), the sign-in window, Settings and the account menu now show on top of the music screen. They were hidden behind it before.
