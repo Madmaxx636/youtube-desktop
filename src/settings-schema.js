@@ -91,6 +91,7 @@ const SCHEMA = {
         { key: 'cookiesFile', type: 'text', label: 'Or a cookies.txt file', hint: 'Full path to a file exported from a browser (Netscape format). Used instead of the browser above.' },
       ] },
       { title: 'Troubleshooting', items: [
+        { type: 'button', label: 'Check and repair: tests the connection, the sign-in, the video engine and the app version, and fixes what it can', action: 'checkRepair' },
         { type: 'button', label: 'Update yt-dlp now (the program that finds the video streams; YouTube changes often)', action: 'updateYtdlp' },
         { type: 'button', label: 'Copy the playback log (what went wrong with the sound or the stream, for bug reports)', action: 'copyMediaLog' },
       ] },

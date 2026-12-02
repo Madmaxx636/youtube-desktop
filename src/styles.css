@@ -1031,3 +1031,12 @@ body.touch .np-row{padding:14px}
 .up-n .ico{width:12px;height:12px}
 .lrow .hist-rm{position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:16px;background:var(--bg2);color:var(--fg);display:none;align-items:center;justify-content:center}
 .lrow:hover .hist-rm{display:flex}.lrow .hist-rm:hover{background:var(--bg3)}.lrow .hist-rm .ico{width:16px;height:16px}
+
+/* Check and repair */
+.repair .rp-list{display:flex;flex-direction:column;gap:8px;margin:4px 0 14px}
+.rp-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:var(--bg2)}
+.rp-ic{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;flex:none;color:#fff}
+.rp-row.ok .rp-ic{background:#2e7d32}.rp-row.warn .rp-ic{background:#b26a00}.rp-row.fail .rp-ic{background:#c62828}
+.rp-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.rp-tx span{color:var(--fg2,#aaa);font-size:.92em}
+.rp-row button,.rp-foot button{flex:none;padding:7px 14px;border-radius:18px;border:1px solid var(--line);background:var(--bg3);color:inherit;cursor:pointer}
+.rp-foot{display:flex;gap:8px;justify-content:flex-end}

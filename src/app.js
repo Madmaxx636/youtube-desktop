@@ -146,6 +146,7 @@ const ACTIONS = {
   resetToolbar: () => save({ toolbar: null, toolbarHidden: false, menuActions: null }),
   async updateYtdlp() { toast('Updating yt-dlp…', 20000); try { toast(await api.updateYtdlp(), 8000); } catch (e) { toast('Update failed: ' + e.message, 8000); } },
   openAbout() { sTab = 'about'; renderSettings(); },
+  checkRepair: () => showRepair(),
   copyDevLog() { const t = $('#dev-log')?.innerText; api.copy(t || ''); toast('Log copied'); },
   async clearDevLog() { devBuf.length = 0; mainLogT = 0; await api.devLogClear(); paintLogView(true); },
   async devOff() { await save({ devMode: false, devVerbose: false }); sTab = 'about'; renderSettings(); toast('Developer options off'); },
@@ -436,6 +437,61 @@ function addDots(el, v) {
   const b = document.createElement('button'); b.className = 'dots'; b.title = 'More actions'; b.innerHTML = ic('dots');
   b.onclick = (e) => { e.stopPropagation(); popMenu(videoMenu(v, el)); };
   (el.querySelector('.ci') || el).appendChild(b);
+}
+// ---------- Check and repair ----------
+// Runs the app's self-tests (connection, YouTube's bot check, sign-in, yt-dlp, app version, recent problems, settings) and offers a fix for each problem.
+const REPAIR_ICON = { ok: '✓', warn: '!', fail: '✕' };
+function settingsProblems() {
+  const bad = [];
+  try {
+    for (const tab of SCHEMA.tabs || []) for (const sec of tab.groups || []) for (const it of sec.items || []) {
+      if (!it.key || !(it.key in D)) continue; const v = settings[it.key];
+      if (it.type === 'select' && Array.isArray(it.options) && it.options.length && !it.options.some((o) => String(Array.isArray(o) ? o[0] : o) === String(v))) bad.push(it.key);
+      else if (it.type === 'toggle' && typeof v !== 'boolean' && v !== undefined) bad.push(it.key);
+      else if (it.type === 'range' && !isFinite(+v)) bad.push(it.key);
+    }
+  } catch {}
+  return bad;
+}
+async function showRepair() {
+  $('#dmodal')?.remove();
+  const ov = document.createElement('div'); ov.id = 'dmodal'; ov.className = 'overlay';
+  ov.innerHTML = `<div class="panel wide dpanel repair"><header class="s-head"><h2>Check and repair</h2><button class="dclose" title="Close">${ic('x')}</button></header><div class="dbody"><div class="rp-list"><div class="hint">Checking… (this takes a few seconds)</div></div><div class="rp-foot"><button class="rp-again">Check again</button><button class="rp-all" hidden>Fix everything</button><button class="rp-copy">Copy the report</button></div></div></div>`;
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.addEventListener('mousedown', (e) => { if (e.target === ov) close(); });
+  ov.querySelector('.dclose').onclick = close;
+  const list = ov.querySelector('.rp-list'); let results = [];
+  const runFix = async (fix, btn) => {
+    if (btn) { btn.disabled = true; btn.textContent = 'Working…'; }
+    try {
+      if (fix.id === 'signin') { close(); return promptLogin('Sign in so YouTube lets this connection look up videos.'); }
+      if (fix.id === 'appUpdate') { close(); sTab = 'about'; $('#settings').hidden = false; renderSettings(); return; }
+      if (fix.id === 'resetSettings') { const D2 = {}; for (const k of fix.keys || []) D2[k] = D[k]; await save(D2); toast('Those settings are back to their defaults.'); }
+      else toast(await api.repair(fix.id), 6000);
+    } catch (e) { toast('Could not fix it: ' + e.message, 7000); }
+    await run();
+  };
+  async function run() {
+    list.innerHTML = '<div class="hint">Checking… (this takes a few seconds)</div>';
+    try { results = await api.diagnose(); } catch (e) { results = [{ id: 'x', title: 'Check', status: 'fail', detail: 'The check itself failed: ' + e.message }]; }
+    const bad = settingsProblems();
+    results.push(bad.length ? { id: 'settings', title: 'Settings', status: 'warn', detail: `${bad.length} setting${bad.length === 1 ? ' has a value' : 's have values'} the app does not know (${bad.slice(0, 5).join(', ')}). Putting them back to their defaults is safe.`, fix: { id: 'resetSettings', label: 'Reset those settings', keys: bad } } : { id: 'settings', title: 'Settings', status: 'ok', detail: 'All settings have valid values.' });
+    list.innerHTML = '';
+    for (const r of results) {
+      const row = document.createElement('div'); row.className = 'rp-row ' + r.status;
+      row.innerHTML = `<span class="rp-ic">${REPAIR_ICON[r.status] || '?'}</span><div class="rp-tx"><b>${esc(r.title)}</b><span>${esc(r.detail)}</span></div>`;
+      if (r.fix) { const b = document.createElement('button'); b.textContent = r.fix.label; b.onclick = () => runFix(r.fix, b); row.appendChild(b); }
+      list.appendChild(row);
+    }
+    const fixable = results.filter((r) => r.fix && r.status !== 'ok' && !['signin', 'appUpdate'].includes(r.fix.id));
+    const all = ov.querySelector('.rp-all'); all.hidden = !fixable.length;
+    all.onclick = async () => { all.disabled = true; for (const r of fixable) { try { if (r.fix.id === 'resetSettings') await runFixQuiet(r.fix); else await api.repair(r.fix.id); } catch {} } all.disabled = false; toast('Done. Checking again…'); run(); };
+  }
+  const runFixQuiet = async (fix) => { const D2 = {}; for (const k of fix.keys || []) D2[k] = D[k]; await save(D2); };
+  ov.querySelector('.rp-again').onclick = run;
+  ov.querySelector('.rp-copy').onclick = () => { api.copy(results.map((r) => `[${r.status.toUpperCase()}] ${r.title}: ${r.detail}`).join('\n')); toast('Report copied'); };
+  run();
 }
 async function showVideoDetails(v) {
   $('#dmodal')?.remove();

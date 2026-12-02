@@ -786,8 +786,10 @@ function videoInfo(id) {
     const related = collectVideos(info.watch_next_feed || []);
     relInfos.set(id, info); if (relInfos.size > 8) relInfos.delete(relInfos.keys().next().value);
     const r = {
-      id, title: b.title, channel: b.author, channelId: b.channel_id,
-      views: b.view_count, likes: b.like_count, description: b.short_description,
+      // (when YouTube refuses the anonymous player, as it does on many VPNs, the basic details are empty; the watch page part still has them)
+      id, title: b.title || txt(info.primary_info?.title), channel: b.author || txt(info.secondary_info?.owner?.author?.name), channelId: b.channel_id || info.secondary_info?.owner?.author?.id,
+      views: b.view_count ?? (parseInt(String(txt(info.primary_info?.view_count?.original_view_count) || txt(info.primary_info?.view_count?.view_count) || '').replace(/[^\d]/g, ''), 10) || undefined),
+      likes: b.like_count, description: b.short_description || txt(info.secondary_info?.description),
       duration: b.duration, keywords: b.keywords || [], isLive: b.is_live,
       published: txt(info.primary_info?.published) || '',
       relative: txt(info.primary_info?.relative_date) || '',
@@ -1298,6 +1300,63 @@ const handlers = {
   },
   // Updates yt-dlp itself (YouTube changes often and an old copy stops finding streams). Only a copy that can replace itself: the one
   // in ~/.local/bin or next to the Windows app; a distro package has to be updated with the system.
+  // ----- Check and repair: a set of tests that say what is wrong in plain words, and the fixes the app can make by itself -----
+  async 'app:diagnose'() {
+    const out = [], add = (id, title, status, detail, fix) => out.push({ id, title, status, detail, fix: fix || null });
+    const timed = async (fn) => { const t0 = Date.now(); try { const v = await fn(); return { ok: true, v, ms: Date.now() - t0 }; } catch (e) { return { ok: false, err: fetchCause(e), ms: Date.now() - t0 }; } };
+    // 1. Can the app reach YouTube, through Node's network code and through Chromium's?
+    const probe = 'https://www.youtube.com/generate_204';
+    const [nodeR, chromeR] = await Promise.all([timed(() => nodeFetch(probe).then((r) => r.status)), timed(() => require('electron').net.fetch(probe).then((r) => r.status))]);
+    if (!nodeR.ok && !chromeR.ok) add('net', 'Internet connection', 'fail', `YouTube could not be reached (${chromeR.err}). Check the internet connection or VPN.`);
+    else if (!nodeR.ok) add('net', 'Internet connection', 'warn', `The app's background requests fail (${nodeR.err}), so they are being sent through the window's network instead. Resetting the connections usually clears it.`, { id: 'resetNet', label: 'Reset connections' });
+    else add('net', 'Internet connection', 'ok', `YouTube answered in ${Math.max(nodeR.ms, chromeR.ms)} ms.` + (netStats.fallbacks ? ` (${netStats.fallbacks} request${netStats.fallbacks === 1 ? '' : 's'} needed the fallback since the app started; last cause: ${netStats.lastCause}.)` : ''));
+    // 2. Does YouTube answer this connection without a sign-in, or ask it to prove it is not a bot (common on VPNs)?
+    const signed = !!acc.read().active;
+    const anon = await timed(async () => {
+      const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20260623.01.00', hl: 'en', gl: 'US' } }, videoId: 'kJQP7kiw5Fk' }) });
+      const j = await r.json(); return { status: j.playabilityStatus?.status || '?', reason: j.playabilityStatus?.reason || '' };
+    });
+    if (!anon.ok) add('bot', 'YouTube without sign-in', 'warn', 'Could not ask YouTube: ' + anon.err);
+    else if (anon.v.status === 'LOGIN_REQUIRED') add('bot', 'YouTube without sign-in', signed ? 'warn' : 'fail', signed ? 'YouTube asks this connection to sign in ("confirm you’re not a bot", common with VPNs). Videos and captions are looked up through your sign-in instead, which works.' : 'YouTube asks this connection to sign in ("confirm you’re not a bot", common with VPNs). Without a sign-in some videos, captions and transcripts will not load. Sign in, or turn the VPN off or switch its server.', signed ? null : { id: 'signin', label: 'Sign in' });
+    else add('bot', 'YouTube without sign-in', 'ok', 'YouTube answers this connection normally.');
+    // 3. Does the saved sign-in still work?
+    if (!signed) add('signin', 'Sign-in', 'warn', 'Not signed in. History, subscriptions, likes and your music library need a sign-in.', { id: 'signin', label: 'Sign in' });
+    else {
+      const w = await timed(async () => { const i = await authed(); await tvPages(i, 'FEhistory', 1); return (await whoami(i)).name; });
+      if (w.ok) add('signin', 'Sign-in', 'ok', 'Signed in as ' + w.v + '.');
+      else add('signin', 'Sign-in', 'fail', 'The saved sign-in did not work (' + w.err + '). Starting the session again usually fixes it; if not, sign out and in again.', { id: 'resetSession', label: 'Start the session again' });
+    }
+    // 4. The video engine (yt-dlp): present and current?
+    const ver = await new Promise((res) => execFile(YTDLP, ['--version'], { timeout: 8000 }, (e, o) => res(e ? '' : o.trim())));
+    if (!ver) add('ytdlp', 'Video engine (yt-dlp)', 'fail', 'yt-dlp was not found or would not start. Downloads and some videos need it.', { id: 'updateYtdlp', label: 'Install / update yt-dlp' });
+    else {
+      const latest = await timed(async () => { const r = await fetch('https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest', { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'youtube-desktop' } }); if (!r.ok) throw new Error('GitHub answered ' + r.status); return String((await r.json()).tag_name || ''); });
+      const norm = (v) => String(v).replace(/^v/, '').split('.').map((n) => n.padStart(4, '0')).join('.');
+      if (latest.ok && latest.v && norm(latest.v) > norm(ver)) add('ytdlp', 'Video engine (yt-dlp)', 'warn', `yt-dlp ${ver} is out of date (newest: ${latest.v}). YouTube changes often, and an old copy stops finding videos.`, { id: 'updateYtdlp', label: 'Update yt-dlp' });
+      else add('ytdlp', 'Video engine (yt-dlp)', 'ok', `yt-dlp ${ver}` + (latest.ok ? ', the newest version.' : ' (could not check for a newer one).'));
+    }
+    // 5. The app itself
+    const u = await checkUpdate(false);
+    if (u.status === 'available') add('app', 'App version', 'warn', `Version ${u.version} is out (you have ${thisVersion()}).`, { id: 'appUpdate', label: 'Show the update' });
+    else add('app', 'App version', 'ok', `${thisVersion()}, the newest version.`);
+    // 6. Recent trouble in the log
+    const hour = Date.now() - 3600 * 1000, recent = logRing.filter((l) => l.t > hour && (l.level === 'warn' || l.level === 'error') && !/^network: .*sent again through Chromium|^\[YOUTUBEJS\]|^\(electron\) /.test(l.msg));
+    if (recent.length) add('log', 'Recent problems', recent.length > 10 ? 'warn' : 'ok', `${recent.length} warning${recent.length === 1 ? '' : 's'} in the last hour. Most recent: ${recent[recent.length - 1].msg.slice(0, 140)}`, recent.length > 10 ? { id: 'clearCaches', label: 'Clear caches' } : null);
+    else add('log', 'Recent problems', 'ok', 'Nothing went wrong in the last hour.');
+    return out;
+  },
+  async 'app:repair'(what) {
+    const ses = require('electron').session.defaultSession;
+    if (what === 'resetNet') { try { await ses.closeAllConnections(); } catch {} try { await ses.clearHostResolverCache(); } catch {} resetSession(); netStats.fallbacks = 0; return 'The connections were reset.'; }
+    if (what === 'resetSession') { resetSession(); if (!acc.read().active) return 'The session was started again.'; try { await authed(); } catch (e) { return 'Started again, but the sign-in still fails: ' + (e.message || e) + '. Sign out and sign in again.'; } return 'The session was started again.'; }
+    if (what === 'clearCaches') {
+      for (const m of [infoCache, captionUrls, resolveCache, relInfos, commentFeeds, commentThreads, chanCache, chanConts]) m.clear();
+      try { await ses.clearCache(); } catch {} try { await ses.clearHostResolverCache(); } catch {}
+      resetSession(); return 'Caches cleared: video details, captions, stream addresses, comments and the web cache.';
+    }
+    if (what === 'updateYtdlp') return handlers['app:updateYtdlp']();
+    throw new Error('Unknown repair.');
+  },
   async 'app:updateYtdlp'() {
     const before = await new Promise((res) => execFile(YTDLP, ['--version'], { timeout: 8000 }, (e, o) => res(e ? '?' : o.trim())));
     const out = await new Promise((res) => execFile(YTDLP, ['-U'], { timeout: 120000 }, (e, o, se) => res((o || '') + (se || '') + (e && !o ? e.message : ''))));
@@ -1582,11 +1641,22 @@ handlers['mu:private'] = async (id, cursor) => {
     tracks: vids.map((v) => ({ kind: 'song', id: v.id, title: v.title, sub: v.channel, artist: v.channel, artistId: v.channelId, thumb: v.thumb, duration: v.duration, artists: v.channel ? [{ name: v.channel, id: v.channelId }] : [], album: null })) };
 };
 
+// Repairing itself: when requests keep failing on the network, the connections and the YouTube session are started afresh (once a minute at most).
+const heal = { fails: [], at: 0 };
+function noteFailure(err) {
+  if (!/fetch failed|ECONN|ETIMEDOUT|socket|network|UND_ERR/i.test(String(err && (err.message || err)) + ' ' + fetchCause(err))) return;
+  const now = Date.now(); heal.fails = heal.fails.filter((t) => now - t < 60000); heal.fails.push(now);
+  if (heal.fails.length >= 4 && now - heal.at > 60000) {
+    heal.at = now; heal.fails = []; resetSession();
+    try { require('electron').session.defaultSession.closeAllConnections(); } catch {}
+    dlog('warn', 'repair: several requests failed in a row, so the connections and the YouTube session were started again');
+  }
+}
 for (const [name, fn] of Object.entries(handlers)) {
   ipcMain.handle(name, async (_e, ...args) => {
     const t0 = Date.now();
     try { const data = await fn(...args); if (devVerbose && !name.startsWith('dev:')) dlog('debug', `${name} ok in ${Date.now() - t0} ms`); return { ok: true, data }; }
-    catch (err) { dlog('warn', `${name} failed after ${Date.now() - t0} ms: ${err.message || err}${err && err.cause ? ' (' + fetchCause(err) + ')' : ''}`); return { ok: false, error: String(err.message || err) }; }
+    catch (err) { noteFailure(err); dlog('warn', `${name} failed after ${Date.now() - t0} ms: ${err.message || err}${err && err.cause ? ' (' + fetchCause(err) + ')' : ''}`); return { ok: false, error: String(err.message || err) }; }
   });
 }
 

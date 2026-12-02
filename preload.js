@@ -34,6 +34,8 @@ contextBridge.exposeInMainWorld('api', {
   pageLog: (level, msg) => call('dev:pageLog', level, msg).catch(() => {}),
   report: () => call('app:report'),
   updateYtdlp: () => call('app:updateYtdlp'),
+  diagnose: () => call('app:diagnose'),
+  repair: (what) => call('app:repair', what),
   openLogs: () => call('app:openLogs'),
   devLogClear: () => call('dev:logClear'),
   devVerbose: (on) => call('dev:verbose', on),

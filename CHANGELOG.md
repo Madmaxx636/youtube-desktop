@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Check and repair (Settings, Video & audio, Troubleshooting): tests the internet connection through both of the app's network paths, whether YouTube asks this connection to prove it is not a bot (common on VPNs), the sign-in, the yt-dlp version against the newest release, the app version, recent problems in the log and the settings. Each problem comes with a plain explanation and a button to fix it (reset the connections, start the YouTube session again, clear caches, update yt-dlp, reset broken settings, sign in, show the app update), plus "Fix everything" and "Copy the report".
+- The app now repairs itself when several requests fail on the network within a minute: it starts its connections and YouTube session again on its own, and notes that in the log.
+- Video title, channel, view count and description now come through when YouTube refuses the anonymous player (they were empty on many VPN connections).
+
 - Fixes video details, chapters, comments, history and subscriptions failing with "fetch failed". The cause: the app's background requests use Node's network code, which gives up when YouTube answers with very large headers (it does for many VPN addresses) and can be left with dead connections after a VPN reconnects or the computer wakes. Such a request is now sent again through Chromium's network code, the same one the window uses, and the log says when that happened.
 - Captions and the transcript come back when YouTube refuses the anonymous player ("Sign in to confirm you're not a bot", common on VPNs): signed in, the caption list is taken from the signed-in player. Signed out, the yt-dlp fallback now really runs instead of the list staying empty.
 - The log now includes the underlying network error (for example a timeout or a reset connection) next to "fetch failed".
