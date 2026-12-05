@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.4
 
 - Electron updated to 45.6.1 (security and stability fixes), and the build tools' dependencies updated (`npm audit fix`).
 
