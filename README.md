@@ -34,6 +34,10 @@ Requires `yt-dlp` and `ffmpeg`. Keep yt-dlp current: YouTube breaks old builds. 
 - Player settings menu on the video (quality, speed, subtitles, sleep timer, buffer), sleep timer, buffer-ahead cache
 - Own player control bar with the chapter name and six player themes, an "In this video" panel with chapters (thumbnails, loop, share) and a clickable transcript, filter chips on the suggested videos, open several videos as tabs (middle-click or a 3-finger tap), desktop notifications for new uploads from channels you pick, customizable player buttons, theater mode, comments in the side column or below the video, trackpad swipe for back and forward, page animations, Modern and Classic (2012) skins, themes (including custom colors), interface scale, spacing, thumbnail size, sidebar and related-video layout, custom CSS
 
+- Music mode: one click on the note in the top bar turns the window into a YouTube Music style app (Home, Explore, Library with your liked music, playlists, albums and artists, search, album, playlist and artist pages, a player bar, an Up next queue and lyrics) until you switch back
+- Check and repair (Settings, Video & audio, Troubleshooting): tests the connection, whether YouTube asks this connection to prove it is not a bot (common on VPNs), the sign-in, yt-dlp and the app version, with a fix for each problem; the app also restarts its connections and session by itself after repeated network failures
+- Updates: the AppImage, Windows installer and .deb update themselves (the .deb through the system password prompt, after checking the download's SHA-256)
+
 All of it is configurable under Settings (gear icon).
 
 On Linux with Wayland, apps cannot choose where their windows appear. Set Settings, General, Window system to X11 and restart for the mini player's corner and stay-on-top options to work.
