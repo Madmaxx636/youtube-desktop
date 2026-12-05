@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Electron updated to 45.6.1 (security and stability fixes), and the build tools' dependencies updated (`npm audit fix`).
+
 ## 0.14.3
 
 - Check and repair (Settings, Video & audio, Troubleshooting): tests the internet connection through both of the app's network paths, whether YouTube asks this connection to prove it is not a bot (common on VPNs), the sign-in, the yt-dlp version against the newest release, the app version, recent problems in the log and the settings. Each problem comes with a plain explanation and a button to fix it (reset the connections, start the YouTube session again, clear caches, update yt-dlp, reset broken settings, sign in, show the app update), plus "Fix everything" and "Copy the report".
