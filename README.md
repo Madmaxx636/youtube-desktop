@@ -41,3 +41,7 @@ Requires `yt-dlp` and `ffmpeg`. Keep yt-dlp current: YouTube breaks old builds. 
 All of it is configurable under Settings (gear icon).
 
 On Linux with Wayland, apps cannot choose where their windows appear. Set Settings, General, Window system to X11 and restart for the mini player's corner and stay-on-top options to work.
+
+## Licence
+
+MIT (`LICENSE`). Components shipped with the app, including the GPL-licensed `yt-dlp.exe` in the Windows builds, are listed in `THIRD-PARTY-NOTICES.md`.

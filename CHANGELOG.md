@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Licences of the included components are now listed in `THIRD-PARTY-NOTICES.md` and installed with the app, with the GPL text beside `yt-dlp.exe` on Windows. Nothing about how the app works changes.
+
 ## 0.14.4
 
 - Electron updated to 45.6.1 (security and stability fixes), and the build tools' dependencies updated (`npm audit fix`).

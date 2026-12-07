@@ -34,7 +34,9 @@
       "preload.js",
       "tvstream.js",
       "src/**/*",
-      "package.json"
+      "package.json",
+      "LICENSE",
+      "THIRD-PARTY-NOTICES.md"
     ],
     "asar": true,
     "linux": {
@@ -93,6 +95,10 @@
         {
           "from": "build/win/yt-dlp.exe",
           "to": "yt-dlp.exe"
+        },
+        {
+          "from": "licenses/GPL-3.0.txt",
+          "to": "GPL-3.0.txt"
         }
       ],
       "artifactName": "YouTube-Desktop-${version}-Setup.${ext}",
@@ -110,7 +116,17 @@
       "provider": "github",
       "owner": "Madmaxx636",
       "repo": "youtube-desktop"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "THIRD-PARTY-NOTICES.md",
+        "to": "THIRD-PARTY-NOTICES.md"
+      },
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.app.txt"
+      }
+    ]
   },
   "desktopName": "youtube-desktop.desktop"
 }
