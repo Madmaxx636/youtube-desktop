@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.5
 
 - Licences of the included components are now listed in `THIRD-PARTY-NOTICES.md` and installed with the app, with the GPL text beside `yt-dlp.exe` on Windows. Nothing about how the app works changes.
 
