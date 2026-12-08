@@ -147,6 +147,24 @@ const ACTIONS = {
   async updateYtdlp() { toast('Updating yt-dlp…', 20000); try { toast(await api.updateYtdlp(), 8000); } catch (e) { toast('Update failed: ' + e.message, 8000); } },
   openAbout() { sTab = 'about'; renderSettings(); },
   checkRepair: () => showRepair(),
+  backupSettings() {
+    const extra = {}; for (const k of ['x.blocked', 'x.hidden', 'x.channel']) { const v = localStorage.getItem(k); if (v) extra[k] = v; }
+    const { cookiesFile, downloadDir, ...rest } = settings;   // paths on this computer stay here; the sign-in is never included
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'youtube-desktop', v: 1, settings: rest, extra }, null, 1)], { type: 'application/json' })); a.download = 'youtube-desktop-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  },
+  async restoreSettings(file) {
+    try {
+      const b = JSON.parse(await file.text()); if (!b || b.app !== 'youtube-desktop' || typeof b.settings !== 'object') throw new Error('not a backup from this app');
+      const ok = {}; for (const [k, v] of Object.entries(b.settings)) if (k in D && !['cookiesFile', 'downloadDir'].includes(k) && (D[k] === null || typeof v === typeof D[k])) ok[k] = v;
+      for (const k of ['x.blocked', 'x.hidden', 'x.channel']) if (typeof b.extra?.[k] === 'string') { JSON.parse(b.extra[k]); localStorage.setItem(k, b.extra[k]); }
+      await save(ok); renderSettings(); toast('Restored');
+    } catch (e) { toast('Could not restore: ' + e.message); }
+  },
+  async blockedChannels() {
+    const l = lsGet('x.blocked', []); if (!l.length) return toast('No blocked channels.');
+    const pick = await api.contextMenu(l.slice(0, 40).map((c, i) => ({ id: String(i), label: 'Unblock ' + (c.name || c.id) })));
+    if (pick != null && l[+pick]) { l.splice(+pick, 1); lsSet('x.blocked', l); toast('Unblocked'); }
+  },
   copyDevLog() { const t = $('#dev-log')?.innerText; api.copy(t || ''); toast('Log copied'); },
   async clearDevLog() { devBuf.length = 0; mainLogT = 0; await api.devLogClear(); paintLogView(true); },
   async devOff() { await save({ devMode: false, devVerbose: false }); sTab = 'about'; renderSettings(); toast('Developer options off'); },
@@ -397,6 +415,18 @@ function renderUpNext() {
   rel.prepend(box); paintNav();
 }
 const fmtDur = (s) => { s = Math.round(+s || 0); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+// ---------- content controls and per-channel memory (the way SmartTube does them) ----------
+const tell = (token) => (token && signedIn() ? api.feedback(token).then(() => true, () => false) : Promise.resolve(false));
+const dropCards = (match) => { for (const el of document.querySelectorAll('.card, .vrow, .lrow, .rcard, #related > *')) if (el._v && match(el._v)) el.remove(); };
+function blockChannel(c) {
+  const l = lsGet('x.blocked', []).filter((x) => !(x.id === c.id && x.name === c.name)); l.unshift(c); lsSet('x.blocked', l.slice(0, 500));
+  const name = c.name.toLowerCase(); dropCards((v) => (c.id && v.channelId === c.id) || (name && String(v.channel || '').toLowerCase() === name));
+}
+const chMem = {
+  get: (ch) => (ch && settings.rememberPerChannel !== false ? lsGet('x.channel', {})[ch] || null : null),
+  set(ch, patch) { if (!ch || settings.rememberPerChannel === false) return; const m = lsGet('x.channel', {}); m[ch] = { ...(m[ch] || {}), ...patch }; const k = Object.keys(m); if (k.length > 500) delete m[k[0]]; lsSet('x.channel', m); },
+};
+let noHist = false;   // "Play without history": nothing is added here or on YouTube
 function videoMenu(v, el) {
   const items = [], run = {}, add = (id, label, fn, extra) => { items.push({ id, label, ...extra }); run[id] = fn; }, sep = () => items.length && items[items.length - 1].type !== 'separator' && items.push({ type: 'separator' });
   const w = isWatched(v.id), later = inList('watchlater', v.id);
@@ -415,6 +445,9 @@ function videoMenu(v, el) {
     } catch (e) { toast('Could not save: ' + e.message); }
   });
   add('watched', w ? 'Mark as unwatched' : 'Mark as watched', () => { setWatched(v.id, !w); if (view === 'subs') renderSubs(); else el?.classList.toggle('watched', !w); });
+  add('incog', 'Play without history', () => openVideo(v, { noHistory: true }));
+  add('nope', 'Not interested', async () => { const l = lsGet('x.hidden', []).filter((x) => x !== v.id); l.push(v.id); lsSet('x.hidden', l.slice(-1000)); dropCards((c) => c.id === v.id); toast(await tell(v.tokens?.notInterested) ? 'Told YouTube; hidden here too' : 'Hidden on this computer'); });
+  if (v.channel || v.channelId) add('norec', `Don't recommend ${v.channel || 'this channel'}`, async () => { blockChannel({ id: v.channelId || '', name: v.channel || '' }); const told = await tell(v.tokens?.noChannel); toast((told ? 'Told YouTube. ' : '') + 'Blocked here. Settings, About, Blocked channels undoes it.', 6000); });
   sep();
   add('details', 'Video details', () => showVideoDetails(v));
   sep();
@@ -1464,6 +1497,7 @@ function openToolMenu() {
 function setSpeed(s) {
   speed = Math.min(3, Math.max(0.25, s));
   video.playbackRate = speed;
+  chMem.set(current?.channelId, { speed });
   if (settings.rememberSpeed) save({ speed });
   else renderToolbar();
 }
@@ -1481,14 +1515,20 @@ const mlogBuf = [];
 function mlog(...a) { const m = a.join(' '); dlog(/fail|error|dead|stuck|lost|reconnect|restart|stall|drop|cannot|could not|gave up|replac/i.test(m) ? 'warn' : 'info', 'playback:', ...a); mlogBuf.push(new Date().toTimeString().slice(0, 8) + ' ' + a.join(' ')); if (mlogBuf.length > 80) mlogBuf.shift(); }
 // The stream itself dropped (an address that expired, the cache entry gone, a network error): look the video up again and carry on from the
 // same spot. A few tries, then give up rather than loop.
-const reconnects = { n: 0, t: 0 };
+const reconnects = { n: 0, t: 0, skip: [], timer: 0, via: '' };
 function reconnect(why) {
   if (!current) return false;
-  const now = Date.now(); if (now - reconnects.t > 120000) reconnects.n = 0;
+  // A stream that gives out in the last seconds is simply the end: reloading would start the video again.
+  if (isFinite(video.duration) && video.duration > 30 && video.currentTime >= video.duration - 5) { mlog('failed at the very end:', why); video.dispatchEvent(new Event('ended')); return false; }
+  const now = Date.now(); if (now - reconnects.t > 120000) { reconnects.n = 0; reconnects.skip = []; }
   if (reconnects.n >= 4) { mlog('reconnect refused (too many in a row):', why); return false; }
   reconnects.n++; reconnects.t = now; mlog('reconnect:', why); toast('Reconnecting…');
   // from the second try on, skip the highest-bitrate pick in case that is what the player cannot handle
-  loadStream(current.id, settings.quality || 'auto', video.currentTime || 0, reconnects.n >= 2).catch(() => {});
+  // when it never got going, or failed twice, find the video another way; and wait a little longer before each further try
+  if ((video.currentTime < 3 || reconnects.n >= 2) && reconnects.via && !reconnects.skip.includes(reconnects.via)) reconnects.skip.push(reconnects.via);
+  const id = current.id, at = video.currentTime || 0, safe = reconnects.n >= 2;
+  clearTimeout(reconnects.timer);
+  reconnects.timer = setTimeout(() => { if (current?.id === id) loadStream(id, settings.quality || 'auto', at, safe).catch(() => {}); }, (reconnects.n - 1) * 1500);
   return true;
 }
 // A new <audio> element for the same address (the old one may be stuck after an error) that joins the video where it is.
@@ -1565,7 +1605,8 @@ const mediaReady = (el) => (el.readyState >= 3 ? Promise.resolve() : new Promise
 // at the right position from the start, so there is no black flash and no replay of the first seconds.
 async function loadStream(id, quality, startAt, safe) {
   const my = ++loadSeq;
-  const s = await api.stream(id, quality, !!sa.ctx || (settings.stableAudio || 'off') !== 'off', !!safe, { data: perf.data, power: perf.power });
+  const s = await api.stream(id, quality, !!sa.ctx || (settings.stableAudio || 'off') !== 'off', !!safe, { data: perf.data, power: perf.power, skip: reconnects.skip.slice() });
+  reconnects.via = s.via || 'ytdlp';
   if (s.via === 'signin' && !sessionStorage.getItem('signinNote')) { sessionStorage.setItem('signinNote', '1'); toast('YouTube turned this computer\'s lookup away, so this video was looked up through your sign-in.', 7000); }
   if (s.limited && current?.id === id) toast('YouTube asked for a sign-in, so this plays at 360p. For full quality choose your browser under Settings, Video & audio, Sign-in cookies.', 9000);
   if (my !== loadSeq || !current || current.id !== id) return; // another video was opened while this one was being looked up
@@ -1656,7 +1697,8 @@ async function openVideo(v, opts = {}) {
   commentSort = settings.commentsSortDefault || 'TOP_COMMENTS'; $('#c-sort').value = commentSort; cState = { id: v.id, more: null, hidden: 0, total: '', shown: 0, showHidden: false, force: false }; renderComposer(); $('#related').innerHTML = ''; renderUpNext(); chapters = []; $('#w-chapters').hidden = true;
   $('#w-desc').classList.toggle('collapsed', !settings.descExpanded); $('#desc-toggle').textContent = settings.descExpanded ? 'Show less' : 'Show more'; $('#desc-toggle').hidden = true;
   speed = settings.rememberSpeed && settings.speed ? settings.speed : parseFloat(settings.defaultSpeed) || 1;
-  if (!settings.pauseHistory) pushList('history', v); // marked watched later, once you have really watched most of it (see saveProgress)
+  noHist = !!opts.noHistory; reconnects.skip = []; clearTimeout(reconnects.timer);
+  if (!settings.pauseHistory && !noHist) pushList('history', v); // marked watched later, once you have really watched most of it (see saveProgress)
   capTracks = []; allCapTracks = []; capLang = ''; setCaptionTrack(null); paintRc();
   updateChannelRow(); renderToolbar();
   // The stream (yt-dlp) and the details (youtubei) are looked up at the same time, and the details are shown as soon as they arrive.
@@ -1679,6 +1721,7 @@ async function openVideo(v, opts = {}) {
     if (!info || !current || current.id !== v.id) return;
     current = { ...v, ...info, channelId: info.channelId || v.channelId, channelThumb: info.channelThumb };
     $('#w-title').textContent = info.title || v.title;
+    { const m = chMem.get(current.channelId); if (m?.speed && m.speed !== speed) { speed = m.speed; video.playbackRate = speed; renderToolbar(); } }
     $('#w-ch').textContent = info.channel || v.channel; $('#w-ch').onclick = () => info.channelId && openChannel(info.channelId);
     $('#w-subs').textContent = info.subs || '';
     if (info.channelThumb) $('#w-avatar').src = info.channelThumb; else avFill($('#w-avatar'));
@@ -1692,7 +1735,7 @@ async function openVideo(v, opts = {}) {
     relAll = info.related; relChip = 'all'; paintRelated(); relFill();
     setChapters(info.chapters?.length ? info.chapters : parseChapters(info.description));
     relatedVids = info.related.filter((x) => !x.isShort);
-    if (info.captionTracks) setCaptionTracks(info.captionTracks); else loadCaptionList(v.id);
+    if (info.captionTracks) { setCaptionTracks(info.captionTracks); applyChannelCaptions(); } else loadCaptionList(v.id).then(applyChannelCaptions);
   } catch {}
 }
 $('#desc-toggle').onclick = () => {
@@ -2033,6 +2076,11 @@ function setCaptionTracks(list) {
   const pref = want && (l.find((x) => x.lang.toLowerCase() === want && !x.auto) || l.find((x) => x.lang.toLowerCase() === want) || l.find((x) => x.lang.toLowerCase().startsWith(want)));
   if (settings.subDefaultOn && pref) chooseCaption(pref.lang + (pref.auto ? '|a' : '|m'));
 }
+function applyChannelCaptions() {
+  const m = chMem.get(current?.channelId); if (!m || m.subs === undefined) return;
+  if (!m.subs) { if (capLang) chooseCaption('', true); return; }
+  if (capLang !== m.subs && capTracks.some((t) => t.lang + (t.auto ? '|a' : '|m') === m.subs)) chooseCaption(m.subs, true);
+}
 async function loadCaptionList(id) {
   try { const l = await api.subsList(id); if (current?.id === id) setCaptionTracks(l); } catch {}
 }
@@ -2047,7 +2095,8 @@ function toggleCaptions() {
     || capTracks.find((t) => !t.auto) || capTracks[0];
   chooseCaption(pick.lang + (pick.auto ? '|a' : '|m'));
 }
-async function chooseCaption(val) {
+async function chooseCaption(val, automatic) {
+  if (!automatic) chMem.set(current?.channelId, { subs: val || '' });
   if (!val) { capLang = ''; setCaptionTrack(null); renderToolbar(); return; }
   const [lang, kind] = val.split('|'); capLang = val; lastCapVal = val; renderToolbar();
   try { setCaptionTrack(await api.subsGet(current.id, lang, kind === 'a')); }
@@ -2134,7 +2183,7 @@ function saveProgress(done) {
   if (!current || !video.duration || !isFinite(video.duration)) return;
   const p = lsGet('progress', {}); p[current.id] = { t: done ? video.duration : video.currentTime, pct: done ? 100 : (video.currentTime / video.duration) * 100 }; lsSet('progress', p);
   // A video you only started keeps its red progress bar; it counts as watched (hidden from Subscriptions) once you pass the chosen share (Settings, Playback).
-  if (!settings.pauseHistory && p[current.id].pct >= (+settings.watchedAt || 50) && !isWatched(current.id)) setWatched(current.id, true);
+  if (!settings.pauseHistory && !noHist && p[current.id].pct >= (+settings.watchedAt || 50) && !isWatched(current.id)) setWatched(current.id, true);
 }
 video.addEventListener('pause', () => { if (video.currentSrc) saveProgress(); }); // keep the bar accurate when you stop, not just every few seconds
 video.addEventListener('timeupdate', () => {
@@ -2592,7 +2641,7 @@ paintBar();
 
 // ---------- report playback to your YouTube history (signed in) ----------
 let histSent = null, histLastT = 0, histWarned = false;
-const histOn = () => signedIn() && !settings.pauseHistory && settings.syncHistory !== false;
+const histOn = () => signedIn() && !noHist && !settings.pauseHistory && settings.syncHistory !== false;
 const histWarn = (e) => { if (!histWarned) { histWarned = true; toast('Could not add to your YouTube history: ' + (e?.message || e)); } };
 video.addEventListener('playing', () => {
   if (!current || histSent === current.id || !histOn()) return;

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+Features adapted from how SmartTube does them (the Android app got the same):
+
+- Video menu: Not interested and Don't recommend channel (YouTube is told when it offers that for the video; either way it is hidden on this computer) and Play without history. Blocked channels drop out of Home, Search, suggestions and Subscriptions; unblock in Settings, About.
+- Speed and subtitles are remembered for each channel (can be turned off in Settings, About).
+- Back up settings and blocked channels to a file and restore them. The sign-in and file paths on your computer are never included.
+- Sturdier playback: a video that will not start (or fails twice) is looked up a different way, a failure in the last few seconds counts as the end instead of restarting, repeated retries wait longer, and the app waits when YouTube's video servers ask it to.
+
 ## 0.14.5
 
 - Licences of the included components are now listed in `THIRD-PARTY-NOTICES.md` and installed with the app, with the GPL text beside `yt-dlp.exe` on Windows. Nothing about how the app works changes.

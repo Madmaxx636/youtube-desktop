@@ -171,6 +171,16 @@ const checkId = (id) => { if (!/^[\w-]{11}$/.test(String(id || ''))) throw new E
 const checkLang = (l) => { if (!/^[\w-]{2,24}$/.test(String(l || ''))) throw new Error('Bad language.'); return l; };
 const tileLines = (t) => (t.metadata?.tileMetadataRenderer?.lines || []).map((l) => (l.lineRenderer?.items || []).map((x) => rt(x.lineItemRenderer?.text)).filter((s) => s && s !== '•'));
 const tileThumb = (t) => fixUrl((t.header?.tileHeaderRenderer?.thumbnail?.thumbnails || []).slice(-1)[0]?.url);
+// The tile's own menu carries one-time tokens for "Not interested" and "Don't recommend channel".
+function tileTokens(t) {
+  const out = {};
+  for (const m of t.onLongPressCommand?.showMenuCommand?.menu?.menuRenderer?.items || []) {
+    const it = m.menuServiceItemRenderer; if (!it) continue;
+    const label = rt(it.text) || '', tok = /"feedbackToken":"([\w-]{20,})"/.exec(JSON.stringify(it))?.[1]; if (!tok) continue;
+    if (/not interested/i.test(label)) out.notInterested = tok; else if (/recommend/i.test(label)) out.noChannel = tok;
+  }
+  return out;
+}
 function tileVideo(t) {
   const type = t.contentType;
   if (type !== 'TILE_CONTENT_TYPE_VIDEO' && type !== 'TILE_CONTENT_TYPE_SHORTS') return null;
@@ -184,7 +194,7 @@ function tileVideo(t) {
   return {
     id, title: rt(t.metadata?.tileMetadataRenderer?.title), channel: first && first !== views && first !== published ? first : '',
     channelId: /"browseId":"(UC[\w-]{22})"/.exec(JSON.stringify(t))?.[1] || '', channelThumb: '',
-    views, published, duration, thumb: sharp(`https://i.ytimg.com/vi/${id}/hqdefault.jpg`), isShort: type === 'TILE_CONTENT_TYPE_SHORTS',
+    views, published, duration, thumb: sharp(`https://i.ytimg.com/vi/${id}/hqdefault.jpg`), tokens: tileTokens(t), isShort: type === 'TILE_CONTENT_TYPE_SHORTS',
     watchedPct: Number((t.header?.tileHeaderRenderer?.thumbnailOverlays || []).map((o) => o.thumbnailOverlayResumePlaybackRenderer?.percentDurationWatched).find((x) => x != null)) || 0,
   };
 }
@@ -516,7 +526,7 @@ async function fetchChunk(st, ci, entry, hi) {
         if (entry.aborted) throw Object.assign(new Error('cancelled'), { name: 'AbortError' });
         entry.ctl = new AbortController(); // a download nobody wants any more (a seek, a newer video) can be cancelled
         // A chunk the player is waiting for is fetched as two halves at once: one connection tops out around 1.5 MB/s, two get it done in half the time.
-        const get = async (x, y) => { const r = await fetch(`${st.url}&range=${x}-${y}`, { headers: { 'User-Agent': st.ua || PROXY_UA }, signal: entry.ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return Buffer.from(await r.arrayBuffer()); };
+        const get = async (x, y) => { const ask = () => fetch(`${st.url}&range=${x}-${y}`, { headers: { 'User-Agent': st.ua || PROXY_UA }, signal: entry.ctl.signal }); let r = await ask(); if (r.status === 429 || r.status === 503) { await new Promise((done) => setTimeout(done, Math.min(8, Math.max(1, +r.headers.get('retry-after') || 2)) * 1000)); r = await ask(); } if (!r.ok) throw new Error('HTTP ' + r.status); return Buffer.from(await r.arrayBuffer()); };
         const parts = hi && b - a > 256 * 1024 ? 2 : 1, mid = a + Math.floor((b - a + 1) / parts);
         const buf = parts === 2 ? Buffer.concat(await Promise.all([get(a, mid - 1), get(mid, b)])) : await get(a, b);
         if (buf.length !== b - a + 1) throw new Error('short read');
@@ -833,24 +843,26 @@ const resolveKey = (id, q, c, perf, safe) => JSON.stringify([id, q, c.codec, c.f
 // tvstream.js), then the plain 360p stream, and say what to do if nothing works.
 function resolveVideo(id, quality, perf, safe, fallbacks) {
   const c = cfg(), q = quality || c.quality || 'auto';
+  const skip = new Set(perf?.skip || []);   // ways of finding this video that just failed to play it
   perf = { data: !!perf?.data, power: !!perf?.power };
-  const key = resolveKey(id, q, c, perf, safe), hit = resolveCache.get(key);
+  const key = resolveKey(id, q, c, perf, safe) + [...skip].join(), hit = resolveCache.get(key);
   if (hit && Date.now() - hit.at < 25 * 60 * 1000) return hit.p;
   const args = ['-g', '-f', streamFormat(q, c, perf), ...(safe || perf.data || perf.power ? [] : sortArgs(c)), '--no-playlist', `https://www.youtube.com/watch?v=${id}`];
   const parse = (out, limited = false) => { const lines = out.trim().split('\n').filter(Boolean); if (!lines.length) throw new Error('No playable stream found.'); return { lines, limited }; };
   // Skipping yt-dlp's HLS lookup saves most of a second; the plain https formats are the ones used anyway. Live streams and the
   // odd video that only has HLS fail that way, so those are asked again the full way.
-  const attempt = HIDDEN && process.env.YT_TEST_BOT ? Promise.reject(new Error('ERROR: [youtube] test: Sign in to confirm you\u2019re not a bot.')) : ytdlp(['--extractor-args', 'youtube:skip=hls', ...args]).catch(() => ytdlp(args));   // (the test switch pretends YouTube turned yt-dlp away)
+  const attempt = skip.has('ytdlp') ? Promise.reject(new Error('The usual lookup did not play this video.')) : HIDDEN && process.env.YT_TEST_BOT ? Promise.reject(new Error('ERROR: [youtube] test: Sign in to confirm you\u2019re not a bot.')) : ytdlp(['--extractor-args', 'youtube:skip=hls', ...args]).catch(() => ytdlp(args));   // (the test switch pretends YouTube turned yt-dlp away)
   const p = (async () => {
     let err;
-    try { return parse(await attempt); } catch (e) { err = e; }
+    try { return { ...parse(await attempt), via: 'ytdlp' }; } catch (e) { err = e; }
     if (!fallbacks) throw err;
     const isBot = BOT_RE.test(String(err.message));
     let tvErr = null;
-    if (c.signinFallback !== false && acc.read().active) {
+    if (c.signinFallback !== false && acc.read().active && !skip.has('signin')) {
       try { const r = await tvStream.resolve(id, q, perf); return { lines: r.lines, limited: false, via: 'signin', ua: r.ua }; }
       catch (e) { tvErr = e; }
     }
+    if (skip.size && !isBot) { try { return { ...parse(await ytdlp(['--extractor-args', 'youtube:player_client=android', '-g', '-f', 'b', '--no-playlist', `https://www.youtube.com/watch?v=${id}`]), true) }; } catch {} }
     if (isBot) {
       // As the Android app asks, YouTube still hands out one plain 360p stream; the page says how to get full quality.
       try { return parse(await ytdlp(['--extractor-args', 'youtube:player_client=android', '-g', '-f', 'b', '--no-playlist', `https://www.youtube.com/watch?v=${id}`]), true); } catch {}
@@ -1052,7 +1064,7 @@ const handlers = {
     // YouTube no longer serves combined streams, so resolve separate video and audio URLs.
     const c = cfg();
     const q = quality || c.quality || 'auto';
-    perf = { data: !!perf?.data, power: !!perf?.power }; perfNow = perf;
+    perfNow = perf = { data: !!perf?.data, power: !!perf?.power, skip: Array.isArray(perf?.skip) ? perf.skip.slice(0, 3) : [] };
     retireStreams(); // the video before this one stops downloading ahead
     const r = await resolveVideo(id, q, perf, safe, true), lines = r.lines;
     const force = forceProxy || (c.stableAudio && c.stableAudio !== 'off');
@@ -1158,6 +1170,14 @@ const handlers = {
     return { videos, next: tiles.next || '' };
   },
   // Takes one video out of your YouTube watch history (what "Remove from watch history" does on youtube.com).
+  async 'me:feedback'(token) {
+    if (!/^[\w-]{20,}$/.test(String(token || ''))) throw new Error('YouTube did not offer that for this video.');
+    const i = await authed();
+    const d = (await i.actions.execute('/feedback', { feedbackTokens: [String(token)] })).data || {};
+    const fr = d.feedbackResponses;
+    if (d.error || !Array.isArray(fr) || !fr.length || !fr.every((x) => x && x.isProcessed === true)) throw new Error('YouTube did not accept it.');
+    return true;
+  },
   async 'me:historyRemove'(token) {
     if (!/^[\w-]{20,}$/.test(String(token || ''))) throw new Error('That entry cannot be removed from here.');
     const i = await authed();

@@ -6,11 +6,30 @@ const call = async (name, ...args) => {
   return r.data;
 };
 
+// Blocked channels and videos marked "Not interested" drop out of every feed before the page sees them.
+const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } };
+const low = (s) => String(s || '').trim().toLowerCase();
+function filterFeed(r) {
+  const blocked = read('x.blocked'), hidden = new Set(read('x.hidden'));
+  if (!blocked.length && !hidden.size) return r;
+  const keep = (v) => !v || (!hidden.has(v.id) && !blocked.some((c) => (c.id && c.id === v.channelId) || (c.name && low(c.name) === low(v.channel))));
+  if (Array.isArray(r)) return r.filter(keep);
+  if (r && typeof r === 'object') {
+    const out = { ...r };
+    for (const k of ['videos', 'related']) if (Array.isArray(out[k])) out[k] = out[k].filter(keep);
+    if (Array.isArray(out.channels)) out.channels = out.channels.filter((c) => keep({ channelId: c.id, channel: c.name }));
+    return out;
+  }
+  return r;
+}
+const feed = (name) => (...args) => call(name, ...args).then(filterFeed);
+
 contextBridge.exposeInMainWorld('api', {
-  home: (seeds) => call('yt:home', seeds),
-  search: (q, f) => call('yt:search', q, f),
+  feedback: (token) => call('me:feedback', token),
+  home: feed('yt:home'),
+  search: feed('yt:search'),
   suggest: (q) => call('yt:suggest', q),
-  video: (id) => call('yt:video', id),
+  video: feed('yt:video'),
   comments: (id, sort, cont) => call('yt:comments', id, sort, cont),
   replies: (cid, more) => call('yt:replies', cid, more),
   commentReply: (cid, text) => call('me:commentReply', cid, text),
@@ -26,7 +45,7 @@ contextBridge.exposeInMainWorld('api', {
   relaunch: () => call('app:relaunch'),
   quit: () => call('app:quit'),
   streamStats: () => call('dev:streamStats'),
-  relatedMore: (id) => call('yt:related-more', id),
+  relatedMore: feed('yt:related-more'),
   playerCheck: (id, o) => call('dev:playerCheck', id, o),
   // The built-in spell checker (answers once its dictionary has been downloaded the first time).
   spellSuggest: (w) => { try { return webFrame.isWordMisspelled(w) ? webFrame.getWordSuggestions(w) : null; } catch { return null; } },
@@ -50,7 +69,7 @@ contextBridge.exposeInMainWorld('api', {
   authChannels: () => call('auth:channels'),
   authSetChannel: (t, n) => call('auth:setChannel', t, n),
   onAuth: (cb) => ipcRenderer.on('auth', (_e, m) => cb(m)),
-  meSubs: () => call('me:subs'),
+  meSubs: feed('me:subs'),
   meSubsMore: (c) => call('me:subs-more', c),
   meHistory: (cursor) => call('me:history', cursor),
   meHistoryRemove: (token) => call('me:historyRemove', token),

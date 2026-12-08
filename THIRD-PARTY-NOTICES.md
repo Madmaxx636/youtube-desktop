@@ -10,6 +10,12 @@ Its own list of bundled components: https://github.com/yt-dlp/yt-dlp/blob/master
 
 On Linux the app uses the `yt-dlp` and `ffmpeg` already installed on your computer; neither is shipped with it.
 
+## SmartTube (approach adapted)
+
+Content controls, per-channel memory, the playback recovery rules and the signed-in lookup (`tvstream.js`) follow how SmartTube does them.  
+Source: https://github.com/yuliskov/SmartTube and https://github.com/yuliskov/MediaServiceCore  
+Licence: MIT, Copyright (c) Yuriy L (yuliskov)
+
 ## Electron
 
 Licence: MIT. Source: https://github.com/electron/electron. Electron's and Chromium's licences are installed with the app (`LICENSE.electron.txt` and `LICENSES.chromium.html`).
