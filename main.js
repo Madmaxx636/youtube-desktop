@@ -880,7 +880,7 @@ const prefetchQ = [];
 function pumpPrefetch() {
   while (prefetching < 2 && prefetchQ.length) {
     const { id, perf } = prefetchQ.shift(); prefetching++;
-    const c = cfg(), force = !!(c.stableAudio && c.stableAudio !== 'off');
+    const c = cfg(), force = !!(c.stableAudio && c.stableAudio !== 'off') || +c.volumeBoost > 0;
     const streamP = resolveVideo(id, undefined, perf).then((r) => (c.bufferProxy === false && !force ? null : warmStreams(r, force)));
     Promise.allSettled([videoInfo(id), streamP]).finally(() => { prefetching--; pumpPrefetch(); });
   }
@@ -1067,7 +1067,7 @@ const handlers = {
     perfNow = perf = { data: !!perf?.data, power: !!perf?.power, skip: Array.isArray(perf?.skip) ? perf.skip.slice(0, 3) : [] };
     retireStreams(); // the video before this one stops downloading ahead
     const r = await resolveVideo(id, q, perf, safe, true), lines = r.lines;
-    const force = forceProxy || (c.stableAudio && c.stableAudio !== 'off');
+    const force = forceProxy || (c.stableAudio && c.stableAudio !== 'off') || +c.volumeBoost > 0;
     const px = async (u, i) => (r.warm && takeWarm(r.warm[i])) || proxied(u, force, false, r.ua);
     const lim = !!r.limited, via = r.via || '';   // limited: YouTube asked for a sign-in, so this is the plain 360p stream; via 'signin': looked up through the account
     if (q === 'audio') return { video: null, audio: await px(lines[0], 0), limited: lim, via };

@@ -1605,7 +1605,7 @@ const mediaReady = (el) => (el.readyState >= 3 ? Promise.resolve() : new Promise
 // at the right position from the start, so there is no black flash and no replay of the first seconds.
 async function loadStream(id, quality, startAt, safe) {
   const my = ++loadSeq;
-  const s = await api.stream(id, quality, !!sa.ctx || (settings.stableAudio || 'off') !== 'off', !!safe, { data: perf.data, power: perf.power, skip: reconnects.skip.slice() });
+  const s = await api.stream(id, quality, !!sa.ctx || (settings.stableAudio || 'off') !== 'off' || +settings.volumeBoost > 0, !!safe, { data: perf.data, power: perf.power, skip: reconnects.skip.slice() });
   reconnects.via = s.via || 'ytdlp';
   if (s.via === 'signin' && !sessionStorage.getItem('signinNote')) { sessionStorage.setItem('signinNote', '1'); toast('YouTube turned this computer\'s lookup away, so this video was looked up through your sign-in.', 7000); }
   if (s.limited && current?.id === id) toast('YouTube asked for a sign-in, so this plays at 360p. For full quality choose your browser under Settings, Video & audio, Sign-in cookies.', 9000);
@@ -1643,9 +1643,16 @@ function ensureAudioGraph() {
     sa.ctx = ctx; return true;
   } catch { sa.ctx = null; return false; }
 }
+let reloadFor = '';
 function applyStableAudio() {
   const mode = perf.power ? 'off' : settings.stableAudio || 'off'; // the audio graph costs CPU, so power saving skips it
-  if (mode === 'off' && !sa.ctx) return;
+  const boostDb = Math.max(0, Math.min(12, +settings.volumeBoost || 0));   // volume boost: an extra gain in front of the limiter, kept even in power saving
+  if (mode === 'off' && !boostDb && !sa.ctx) return;
+  // Web Audio can only change sound that comes through the app's own stream cache: a direct stream would go silent. Reload that one through the cache, where it is.
+  if (!sa.ctx && video.currentSrc && !/^http:\/\/127\.0\.0\.1/.test(video.currentSrc)) {
+    if (current && reloadFor !== current.id) { reloadFor = current.id; loadStream(current.id, settings.quality || 'auto', video.currentTime || 0).catch(() => {}); }
+    return;
+  }
   if (!ensureAudioGraph()) return;
   const ctx = sa.ctx; if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   let g = 1;
@@ -1653,7 +1660,7 @@ function applyStableAudio() {
     const boost = settings.stableBoost === false ? 0 : 6, db = Math.max(-24, Math.min(boost, -14 - current.loudnessDb)); // YouTube's reference level is -14
     g = Math.pow(10, db / 20);
   }
-  sa.norm.gain.setTargetAtTime(g, ctx.currentTime, 0.05);
+  sa.norm.gain.setTargetAtTime(g * Math.pow(10, boostDb / 20), ctx.currentTime, 0.05);
   const c = mode === 'compress' ? COMP[settings.stableCompress === 'light' ? 'light' : 'strong'] : null;
   sa.comp.threshold.setTargetAtTime(c ? c.th : 0, ctx.currentTime, 0.05); sa.comp.knee.value = c ? c.knee : 0; sa.comp.ratio.value = c ? c.ratio : 1;
   sa.comp.attack.value = c ? c.atk : 0.003; sa.comp.release.value = c ? c.rel : 0.25;
@@ -2300,6 +2307,8 @@ function pmRows() {
   return {
     autoplay: { title: 'Autoplay', value: () => AUTO_MODES.find(([k]) => k === autoMode())[1], opts: () => AUTO_MODES.map(([k, l]) => [k, l]), cur: () => autoMode(), pick: (v) => save({ autoplayMode: v }).then(() => { paintAuto(); renderUpNext(); }) },
     stable: { title: 'Stable audio', value: () => ({ off: 'Off', levels: 'Even loudness', compress: 'Even + squeeze' })[settings.stableAudio || 'off'], opts: () => [['off', 'Off'], ['levels', 'Even out loudness between videos'], ['compress', 'Also even out loud and quiet parts']], cur: () => settings.stableAudio || 'off', pick: (v) => save({ stableAudio: v }) },
+    boost: { title: 'Volume boost', value: () => (+settings.volumeBoost ? '+' + settings.volumeBoost + ' dB' : 'Off'), opts: () => [['0', 'Off'], ['3', '+3 dB'], ['6', '+6 dB'], ['9', '+9 dB'], ['12', '+12 dB']], cur: () => String(+settings.volumeBoost || 0),
+      pick: (v) => save({ volumeBoost: v }) },
     ...(chapters.length ? { chapters: { title: 'Chapters', value: () => chapters[chapAt(video.currentTime || 0)]?.title || '', opts: () => chapters.map((c, i) => [String(i), c.title + '   ' + fmtDur(c.t)]), cur: () => String(chapAt(video.currentTime || 0)), pick: (v) => { video.currentTime = chapters[+v].t; video.play().catch(() => {}); } } } : {}),
     quality: { title: 'Quality', value: () => optLabel(RES, settings.quality || 'auto'), opts: () => RES, cur: () => settings.quality || 'auto', pick: (v) => TOOLS.quality.change(v) },
     speed: { title: 'Speed', value: () => speed + 'x', opts: () => TOOLS.speed.select, cur: () => String(speed), pick: (v) => setSpeed(parseFloat(v)) },
@@ -2312,7 +2321,7 @@ function pmRows() {
 const MENU_DEFAULT = ['loop', 'theater', 'pip', 'mini', 'watchlater', 'saveplaylist', 'dlmenu', 'audioonly', 'copylink', 'copytime', 'openweb', 'next'];
 const MENU_CHOICES = ['loop', 'theater', 'pip', 'mini', 'watchlater', 'saveplaylist', 'subscribe', 'dlvideo', 'dlaudio', 'dlmenu', 'copylink', 'copytime', 'openweb', 'back10', 'fwd10', 'next', 'mute', 'audioonly'];
 const menuIds = () => (Array.isArray(settings.menuActions) ? settings.menuActions : MENU_DEFAULT).filter((id) => TOOLS[id]);
-const PM_ICON = { stable: 'vol', autoplay: 'next', chapters: 'list', quality: 'sliders', speed: 'forward', captions: 'cc', sleep: 'moon', buffer: 'list' };
+const PM_ICON = { boost: 'vol', stable: 'vol', autoplay: 'next', chapters: 'list', quality: 'sliders', speed: 'forward', captions: 'cc', sleep: 'moon', buffer: 'list' };
 const PAGE_ACTIONS = new Set(['dlmenu', 'saveplaylist']);
 const TOGGLE_ACTIONS = new Set(['loop', 'theater', 'watchlater', 'audioonly', 'mute', 'subscribe']);
 const closeP = () => { $('#p-menu').hidden = true; $('#p-gear').classList.remove('open'); pmPage = 'main'; };
