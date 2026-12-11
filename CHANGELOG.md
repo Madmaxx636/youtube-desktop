@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.2
 
 - Music mode: the rows of albums and playlists no longer show a sideways scrollbar or slide left and right. Each row fits the window exactly (as many whole cards as there is room for, more in a wider window), and ‹ › buttons beside the row's title page through the rest, as in YouTube Music on a computer.
 
