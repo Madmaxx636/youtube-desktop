@@ -17,7 +17,7 @@
 #mu-side{width:200px;padding:12px;display:flex;flex-direction:column;gap:4px;border-right:1px solid var(--mline)}
 #mu-side button{display:flex;align-items:center;gap:16px;padding:11px 14px;border-radius:10px;color:var(--mdim);font-size:15px;text-align:left}
 #mu-side button:hover{background:#1c1c1c}#mu-side button.on{background:#2a2a2a;color:#fff}
-#mu-page{flex:1;overflow-y:auto;padding:20px 32px 40px}
+#mu-page{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;padding:20px 32px 40px}
 #music.has-bar #mu-page,#music.has-bar #mu-panel{padding-bottom:20px}
 #mu-panel{width:360px;border-left:1px solid var(--mline);overflow-y:auto;background:#0b0b0b}
 .mu-tabs{display:flex;gap:6px;padding:10px 12px;position:sticky;top:0;background:#0b0b0b;z-index:2;border-bottom:1px solid var(--mline)}
@@ -28,12 +28,15 @@
 .mu-chip{padding:7px 16px;border-radius:8px;background:#2a2a2a!important}.mu-chip:hover{background:#3a3a3a!important}.mu-chip.on{background:#fff!important;color:#000!important}
 .mu-h1{font-size:28px;margin:6px 0 18px}
 .mu-shelf{margin-bottom:30px}.mu-shelf h2{font-size:24px;margin:0 0 14px;font-weight:700}.mu-ss{color:var(--mdim);margin:-8px 0 12px}
-.mu-scroll{display:flex;gap:18px;overflow-x:auto;padding-bottom:10px;scrollbar-width:thin}
-.mu-card{flex:none;width:176px;cursor:pointer}.mu-card b{display:block;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mu-card span{display:block;color:var(--mdim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mu-scroll{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - (var(--mu-n,5) - 1) * 18px) / var(--mu-n,5));gap:18px;padding-bottom:4px}
+.mu-track{overflow:hidden;overscroll-behavior-x:none}
+.mu-shead{display:flex;align-items:flex-end;gap:8px;margin-bottom:14px}.mu-sht{flex:1;min-width:0}.mu-shead h2{margin:0!important}.mu-shead .mu-ss{margin:2px 0 0}
+.mu-arrow{width:36px;height:36px;border-radius:50%;border:1px solid var(--mline)!important;font-size:22px;line-height:1;color:#fff;display:grid;place-items:center;flex:none}.mu-arrow:hover:not(:disabled){background:#2a2a2a!important}.mu-arrow:disabled{opacity:.3;cursor:default}.mu-arrow[hidden]{display:none}
+.mu-card{min-width:0;cursor:pointer}.mu-card b{display:block;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mu-card span{display:block;color:var(--mdim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mu-art{position:relative;aspect-ratio:1;border-radius:6px;overflow:hidden;background:#222}.mu-card.round .mu-art{border-radius:50%}
 .mu-art img,.mu-th img,.mu-cover img{width:100%;height:100%;object-fit:cover;display:block}img.noimg{visibility:hidden}
 .mu-hov{position:absolute;inset:0;display:none;place-items:center;background:rgba(0,0,0,.45)}.mu-card:hover .mu-hov,.mu-row:hover .mu-th .mu-hov{display:grid}
-.mu-cols{display:grid;grid-auto-flow:column;grid-template-rows:repeat(4,auto);grid-auto-columns:minmax(300px,380px);gap:0 24px;overflow-x:auto;padding-bottom:8px}
+.mu-cols{display:grid;grid-auto-flow:column;grid-template-rows:repeat(4,auto);grid-auto-columns:calc((100% - (var(--mu-c,3) - 1) * 24px) / var(--mu-c,3));gap:0 24px;padding-bottom:4px}
 .mu-list{display:flex;flex-direction:column}
 .mu-row{display:flex;align-items:center;gap:14px;padding:6px 10px;border-radius:8px;cursor:pointer;min-width:0}.mu-row:hover{background:#1c1c1c}.mu-row.cur{background:#262626}.mu-row.cur b{color:var(--mred)}
 .mu-idx{width:22px;text-align:right;color:var(--mdim);flex:none}.mu-idx:empty{display:none}

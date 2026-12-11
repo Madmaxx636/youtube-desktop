@@ -31,7 +31,7 @@
   // ---------- pages ----------
   async function fill(host, load, render) {
     host.innerHTML = '<div class="mu-skel"></div>';
-    try { const r = await load(); host.innerHTML = ''; const out = render(r); host.append(...[].concat(out).filter(Boolean)); mark(); }
+    try { const r = await load(); host.innerHTML = ''; const out = render(r); host.append(...[].concat(out).filter(Boolean)); mark(); requestAnimationFrame(fitShelves); }
     catch (e) { host.innerHTML = ''; const d = document.createElement('div'); d.className = 'mu-empty'; d.innerHTML = `<h3>Could not load this</h3><p>${esc(e.message || e)}</p><button class="mu-pill">Try again</button>`; d.querySelector('button').onclick = () => fill(host, load, render); host.append(d); }
   }
   const el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
@@ -49,9 +49,25 @@
     const songs = s.items.filter((x) => x.kind === 'song');
     const asRows = songs.length === s.items.length && s.items.length > 4;
     const n = asRows ? reg(songs) : 0;
-    const d = el(`<section class="mu-shelf"><h2>${esc(s.title || '')}</h2>${s.sub ? `<p class="mu-ss">${esc(s.sub)}</p>` : ''}<div class="${asRows ? 'mu-cols' : 'mu-scroll'}">${asRows ? s.items.slice(0, 24).map((it, i) => row(it, n)).join('') : s.items.map(card).join('')}</div></section>`);
+    const d = el(`<section class="mu-shelf"><div class="mu-shead"><div class="mu-sht"><h2>${esc(s.title || '')}</h2>${s.sub ? `<p class="mu-ss">${esc(s.sub)}</p>` : ''}</div><button class="mu-arrow" data-dir="-1" title="Back" hidden>‹</button><button class="mu-arrow" data-dir="1" title="More" hidden>›</button></div><div class="mu-track ${asRows ? 'mu-cols' : 'mu-scroll'}">${asRows ? s.items.slice(0, 24).map((it, i) => row(it, n)).join('') : s.items.map(card).join('')}</div></section>`);
     if (asRows) d.dataset.list = n;
+    const track = d.querySelector('.mu-track');
+    for (const b of d.querySelectorAll('.mu-arrow')) b.onclick = () => { const gap = parseFloat(getComputedStyle(track).columnGap) || 0; track.scrollBy({ left: +b.dataset.dir * (track.clientWidth + gap), behavior: 'smooth' }); setTimeout(() => paintArrows(d), 600); };
     return d;
+  }
+  // Shelves fit the window exactly: as many whole cards as there is room for, no scrollbar, and the arrows page through the rest (like YouTube Music on a computer).
+  function paintArrows(sec) {
+    const t = sec.querySelector('.mu-track'); if (!t) return;
+    const [back, more] = sec.querySelectorAll('.mu-arrow');
+    back.hidden = more.hidden = t.scrollWidth <= t.clientWidth + 2;
+    back.disabled = t.scrollLeft <= 2; more.disabled = t.scrollLeft + t.clientWidth >= t.scrollWidth - 2;
+  }
+  function fitShelves() {
+    if (!pageEl) return;
+    const w = pageEl.clientWidth - 64; if (w <= 0) return;
+    const cards = Math.max(2, Math.floor((w + 18) / (176 + 18))), cols = Math.max(1, Math.floor((w + 24) / (300 + 24)));
+    pageEl.style.setProperty('--mu-n', cards); pageEl.style.setProperty('--mu-c', cols);
+    for (const sec of pageEl.querySelectorAll('.mu-shelf')) { const t = sec.querySelector('.mu-track'); if (t) t.scrollLeft = 0; paintArrows(sec); }
   }
   const sections = (r) => r.sections.map(shelf);
   function homePage(chip) {
@@ -146,7 +162,7 @@
   }
 
   // ---------- navigation ----------
-  function show(page) { pageEl.replaceChildren(page); pageEl.scrollTop = 0; markNav(); mark(); }
+  function show(page) { pageEl.replaceChildren(page); pageEl.scrollTop = 0; markNav(); mark(); requestAnimationFrame(fitShelves); }
   function open(kind, seed) {
     M.stack.push({ kind, seed });
     const make = { album: () => trackPage(seed, () => api.muAlbum(seed.id)), playlist: () => trackPage(seed, () => (seed.auth ? api.muPrivate(seed.id) : api.muPlaylist(seed.id)), seed.auth), artist: () => artistPage(seed), search: () => searchPage(seed.q) }[kind];
@@ -276,6 +292,7 @@
     document.body.append(root);
     pageEl = $('#mu-page', root); barEl = $('#mu-player', root); panelEl = $('#mu-panel', root);
     buildBar(); root.addEventListener('click', clicks);
+    new ResizeObserver(() => fitShelves()).observe(pageEl);
     $('#mu-side', root).onclick = (e) => { const b = e.target.closest('button'); if (b) tab(b.dataset.tab); };
     $('#mu-off', root).onclick = leave; $('#mu-back', root).onclick = back;
     $('#mu-q', root).addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.value.trim()) open('search', { q: e.target.value.trim() }); });
