@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.1
 
 - Volume boost: make quiet videos louder than the system volume allows, by +3, +6, +9 or +12 dB (up to about 4 times as loud). Set it in Settings, Video & audio, or from the player's menu while watching. A limiter keeps loud parts from crackling. Turning it on mid-video reloads that video at the same spot, since the sound has to come through the app's own stream cache to be boosted.
 
