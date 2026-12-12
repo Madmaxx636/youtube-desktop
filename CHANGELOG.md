@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.0
 
 - Shorts have their own feed: pick Shorts in the sidebar for a tall player with like, comments and share, and move with the arrow keys, the mouse wheel or the buttons beside it.
 - Live streams show their chat beside the video, as Top chat or all messages. It is read only; a link opens YouTube to write.
