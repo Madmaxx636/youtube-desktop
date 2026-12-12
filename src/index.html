@@ -28,6 +28,7 @@
 <div id="layout">
   <nav id="side">
     <a data-nav="home" class="active"><i data-ic="home"></i><span>Home</span></a>
+    <a data-nav="shorts"><i data-ic="shorts"></i><span>Shorts</span></a>
     <a data-nav="subs"><i data-ic="subs"></i><span>Subscriptions</span></a>
     <h5 class="side-h side-sep">You</h5>
     <a data-nav="history"><i data-ic="history"></i><span>History</span></a>
@@ -77,6 +78,21 @@
         </div>
         <div id="p-menu" class="p-menu" hidden></div>
         <div id="end-screen" hidden></div>
+        <div id="sh-info">
+          <div class="sh-who"><img id="sh-av" alt=""><a id="sh-ch"></a><button id="sh-sub">Subscribe</button></div>
+          <p id="sh-title"></p>
+        </div>
+      </div>
+      <div id="sh-side">
+        <button data-sh="like" title="Like" aria-label="Like"><i data-ic="up"></i><span id="sh-likes">Like</span></button>
+        <button data-sh="dislike" title="Dislike" aria-label="Dislike"><i data-ic="down"></i><span>Dislike</span></button>
+        <button data-sh="comments" title="Comments" aria-label="Comments"><i data-ic="comment"></i><span>Comments</span></button>
+        <button data-sh="share" title="Share" aria-label="Share"><i data-ic="share"></i><span>Share</span></button>
+        <button data-sh="more" title="More" aria-label="More"><i data-ic="dots"></i></button>
+        <div class="sh-arrows">
+          <button data-sh="prev" title="Previous Short (up arrow)" aria-label="Previous Short"><i data-ic="chevup"></i></button>
+          <button data-sh="next" title="Next Short (down arrow)" aria-label="Next Short"><i data-ic="chevdown"></i></button>
+        </div>
       </div>
       <div id="toolbar-wrap">
         <div id="player-tools"></div>

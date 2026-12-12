@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld('api', {
   home: feed('yt:home'),
   search: feed('yt:search'),
   suggest: (q) => call('yt:suggest', q),
+  shorts: feed('yt:shorts'),
+  shortsMore: feed('yt:shortsMore'),
   video: feed('yt:video'),
   comments: (id, sort, cont) => call('yt:comments', id, sort, cont),
   replies: (cid, more) => call('yt:replies', cid, more),

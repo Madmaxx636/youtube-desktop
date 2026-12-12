@@ -1125,7 +1125,7 @@ function showDownloads() {
 }
 document.querySelectorAll('#side a[data-nav]').forEach((a) => (a.onclick = () => {
   document.querySelectorAll('#side a').forEach((x) => x.classList.toggle('active', x === a));
-  ({ home: goHome, subs: () => showSubs(), history: showHistory, playlists: showPlaylists, watchlater: () => showList('watchlater', 'Watch later'), downloads: showDownloads })[a.dataset.nav]();
+  ({ home: goHome, shorts: showShorts, subs: () => showSubs(), history: showHistory, playlists: showPlaylists, watchlater: () => showList('watchlater', 'Watch later'), downloads: showDownloads })[a.dataset.nav]();
 }));
 document.querySelectorAll('#side a[data-x]').forEach((a) => (a.onclick = () => {
   const x = a.dataset.x;
@@ -1747,6 +1747,8 @@ function showWatchPage() {
   $('#main').hidden = true; $('#watch').hidden = false; $('#watch').classList.remove('away'); syncSideAuto(); renderTabs();
 }
 async function openVideo(v, opts = {}) {
+  // A Short opens in the tall layout, unless it is being played out of a queue or a playlist.
+  if (!opts.stay) { const short = opts.shorts ?? (!!v.isShort && !opts.keep && opts.list == null); setShortsMode(short); if (short) shortsSee(v); }
   // The video is already in the player (coming back from the floating player, or back in the history): just show it again.
   if (current && current.id === v.id && video.currentSrc && !video.error && !video.ended) {
     if (!opts.stay) { navPush('video', { v }, { replace: !!opts.replace }); showWatchPage(); }
@@ -1813,12 +1815,93 @@ $('#desc-toggle').onclick = () => {
   const d = $('#w-desc'), open = d.classList.toggle('collapsed') === false;
   $('#desc-toggle').textContent = open ? 'Show less' : '...more';
 };
+// ---------- Shorts ----------
+// The watch page in a tall layout: one Short at a time; the arrows, the up and down keys or the wheel move on, and the
+// comments open beside it. Everything else (quality, captions, history, SponsorBlock) is the normal player.
+let shortsList = [], shortsAt = 0, shortsMore = null, shortsBusy = null, shortsLoopWas = false;
+const inShorts = () => $('#watch').classList.contains('shorts');
+function setShortsMode(on) {
+  const w = $('#watch');
+  if (inShorts() === on) return;
+  w.classList.toggle('shorts', on); w.classList.remove('sh-comments');
+  if (on) { shortsLoopWas = video.loop; video.loop = true; document.querySelectorAll('#side a').forEach((x) => x.classList.toggle('active', x.dataset.nav === 'shorts')); }
+  else { video.loop = shortsLoopWas; document.querySelector('#side [data-nav=shorts]').classList.remove('active'); }
+  placeComments(); syncSideAuto();
+}
+// Gets the Shorts that follow (or a first lot). One request at a time.
+function shortsLoad(seed) {
+  return (shortsBusy ||= (async () => {
+    const list = shortsList;
+    try {
+      const r = seed ? await api.shorts(seed) : shortsMore ? await api.shortsMore(shortsMore) : await api.shorts(list.at(-1)?.id);
+      if (list !== shortsList) return; // another Short was opened from somewhere else meanwhile
+      const have = new Set(list.map((x) => x.id));
+      list.push(...r.videos.filter((x) => !have.has(x.id))); shortsMore = r.more;
+    } catch (e) { toast('Shorts: ' + e.message); }
+  })().finally(() => { shortsBusy = null; paintShorts(); }));
+}
+function shortsSee(v) {
+  let k = shortsList.findIndex((x) => x.id === v.id);
+  if (k < 0) { shortsList = [v]; shortsMore = null; shortsBusy = null; k = 0; }
+  shortsAt = k;
+  if (k >= shortsList.length - 2) shortsLoad(shortsList.length === 1 ? v.id : undefined);
+  setTimeout(paintShorts);
+}
+async function showShorts() {
+  if (!shortsList.length) {
+    showMain(); grid.innerHTML = ''; setStatus('Loading Shorts…');
+    await shortsLoad(); setStatus('');
+    if (!shortsList.length) return setStatus('No Shorts found.');
+    shortsAt = 0;
+  }
+  openVideo(shortsList[shortsAt], { shorts: true });
+}
+function shortsGo(d) {
+  const v = shortsList[shortsAt + d];
+  if (v) openVideo(v, { shorts: true, replace: true });
+}
+function paintShorts() {
+  if (!inShorts()) return;
+  const text = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+  text($('#sh-title'), $('#w-title').textContent);
+  text($('#sh-ch'), $('#w-ch').textContent || current?.channel || '');
+  const src = $('#w-avatar').getAttribute('src'), av = $('#sh-av');
+  if (src && av.getAttribute('src') !== src) av.src = src;
+  av.hidden = !src;
+  text($('#sh-sub'), $('#w-sub').textContent); $('#sh-sub').classList.toggle('on', $('#w-sub').classList.contains('on'));
+  text($('#sh-likes'), $('#r-likes').textContent || 'Like');
+  for (const k of ['like', 'dislike']) $(`#sh-side [data-sh=${k}]`).classList.toggle('on', $(`#r-${k}`).classList.contains('on'));
+  $('#sh-side [data-sh=prev]').disabled = shortsAt <= 0;
+  $('#sh-side [data-sh=next]').disabled = shortsAt >= shortsList.length - 1;
+}
+new MutationObserver(paintShorts).observe($('#details'), { subtree: true, childList: true, characterData: true, attributes: true });
+$('#sh-side').onclick = (e) => {
+  const b = e.target.closest('[data-sh]'); if (!b) return; e.stopPropagation();
+  const act = {
+    prev: () => shortsGo(-1), next: () => shortsGo(1), like: () => $('#r-like').click(), dislike: () => $('#r-dislike').click(),
+    share: () => $('#w-share').click(), more: () => $('#w-more').click(),
+    comments: () => { if ($('#watch').classList.toggle('sh-comments')) $('#comments-box').classList.remove('collapsed'); },
+  };
+  act[b.dataset.sh]();
+};
+$('#sh-sub').onclick = (e) => { e.stopPropagation(); $('#w-sub').click(); };
+$('#sh-ch').onclick = (e) => { e.stopPropagation(); if (current?.channelId) openChannel(current.channelId); };
+$('#sh-info').onclick = (e) => e.stopPropagation();
+let shortsWheel = 0;
+$('#player-area').addEventListener('wheel', (e) => {
+  if (!inShorts() || e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+  e.preventDefault();
+  const now = Date.now(), quiet = now - shortsWheel > 250; // one move for each flick of the wheel or trackpad
+  shortsWheel = now;
+  if (quiet && Math.abs(e.deltaY) > 4) shortsGo(e.deltaY > 0 ? 1 : -1);
+}, { passive: false });
+
 // ---------- comments: where they live ----------
 // 'below' = under the description (the original place). 'side' = in the right column above the related videos, where live chat
 // sits on YouTube. 'side-normal' = the same, but they drop back below the video while theater mode is on.
 const commentsAtSide = () => settings.commentsPlace === 'side' || (settings.commentsPlace === 'side-normal' && !settings.theater);
 function placeComments() {
-  const side = commentsAtSide(), box = $('#comments-box'), target = side ? $('#side-comments') : $('#details');
+  const side = inShorts() || commentsAtSide(), box = $('#comments-box'), target = side ? $('#side-comments') : $('#details');
   if (box.parentElement !== target) target.appendChild(box);
   $('#watch').classList.toggle('cm-side', side);
   $('#c-place').innerHTML = ic(side ? 'panelbottom' : 'panelright');
@@ -2463,7 +2546,7 @@ $('#p-gear').onclick = (e) => {
 
 // ---------- sidebar: drag to resize, auto-hide while watching ----------
 function syncSideAuto() {
-  const on = settings.sidebarAutoHide === 'watch' && !$('#watch').hidden;
+  const on = settings.sidebarAutoHide === 'watch' && !$('#watch').hidden && !inShorts();
   document.body.classList.toggle('side-auto', on);
   if (!on) document.body.classList.remove('side-peek');
 }
@@ -3093,7 +3176,8 @@ video.addEventListener('playing', () => {
 const floatOn = () => settings.floatPlayer !== false;
 const awayNow = () => $('#watch').classList.contains('away');
 function updateAway() {
-  const w = $('#watch'), away = floatOn() && w.hidden && !!current;
+  const w = $('#watch'), away = floatOn() && w.hidden && !!current && !inShorts();
+  if (inShorts() && w.hidden && current) video.pause(); // Shorts stop when you leave them; they do not float
   w.classList.toggle('away', away); if (!away) miniAsk(false);
   document.body.classList.toggle('has-mini', away);
   document.documentElement.style.setProperty('--mini-w', ({ small: 300, medium: 380, large: 500 })[settings.floatSize || 'medium'] + 'px');
@@ -3210,6 +3294,7 @@ document.addEventListener('keydown', (e) => {
   }
   if ($('#watch').hidden) return;
   const k = e.key.toLowerCase();
+  if (inShorts() && (k === 'arrowup' || k === 'arrowdown')) { e.preventDefault(); shortsGo(k === 'arrowdown' ? 1 : -1); return; }
   if (e.shiftKey && k === 'n') { playNext(true); return; }
   if (e.shiftKey && k === 'p') { if (prevVideo()) playPrev(); else if (video.currentTime > 3) video.currentTime = 0; else if (navIdx > 0) navGo(-1); return; }
   if (/^[0-9]$/.test(e.key) && video.duration) { video.currentTime = video.duration * (+e.key / 10); return; }

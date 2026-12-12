@@ -251,6 +251,14 @@ function mapVideo(v) {
   };
 }
 
+const shortsPagers = new Map();
+// One entry of YouTube's "next Short" list. Only some carry their title; the watch page fills in the rest.
+function reelEntry(e) {
+  const p = e?.payload; if (!p?.videoId) return null;
+  const d = p.unserializedPrefetchData?.playerResponse?.videoDetails || {};
+  return { id: p.videoId, title: d.title || '', channel: d.author || '', channelId: d.channelId || '', views: '', published: '', duration: '', thumb: fixUrl(p.thumbnail?.thumbnails?.slice(-1)[0]?.url) || `https://i.ytimg.com/vi/${p.videoId}/hqdefault.jpg`, isShort: true };
+}
+
 function collectVideos(nodes, out = []) {
   for (const n of nodes || []) {
     if (['Video', 'CompactVideo', 'GridVideo', 'PlaylistVideo', 'ReelItem', 'ShortsLockupView'].includes(n.type)) {
@@ -930,6 +938,38 @@ const handlers = {
     const i = await innertube();
     const res = await i.search(q, filters);
     return { videos: collectVideos(res.results || []), playlists: collectPlaylists(res.results || []), channels: (res.results || []).filter((r) => r.type === 'Channel').map((c) => ({ id: c.id, name: txt(c.author?.name), thumb: thumb(c.author?.thumbnails), subs: txt(c.subscriber_count) })) };
+  },
+  // Shorts: a first one (given, or found by searching), then YouTube's own "what comes next" list for it.
+  async 'yt:shorts'(seed) {
+    const i = await innertube();
+    const seen = new Set(seed ? [checkId(seed)] : []);
+    const fresh = (list) => list.filter((x) => x && x.id && !seen.has(x.id) && seen.add(x.id));
+    let search = null;
+    const found = async () => {
+      search = search ? (search.has_continuation ? await search.getContinuation() : null) : await i.search('#shorts', { type: 'video', duration: 'under_three_mins' });
+      return search ? fresh(collectVideos(search.results || []).map((v) => ({ ...v, isShort: true }))) : [];
+    };
+    let first = seed || null, videos = [];
+    if (!first) { videos = await found(); if (!videos.length) throw new Error('No Shorts found.'); first = videos[0].id; videos = videos.slice(0, 1); }
+    let info = null;
+    try { info = await i.getShortsVideoInfo(first); videos = videos.concat(fresh((info.watch_next_feed || []).map(reelEntry))); } catch (e) { console.warn('[shorts] next list:', e.message); }
+    const pager = () => {
+      const token = crypto.randomBytes(6).toString('hex');
+      shortsPagers.set(token, async () => {
+        let list = [];
+        if (info) try { await info.getWatchNextContinuation(); list = fresh((info.watch_next_feed || []).map(reelEntry)); } catch { info = null; }
+        if (!list.length) list = await found(); // nothing new from YouTube's list: search results carry on
+        return { videos: list, more: list.length ? pager() : null };
+      });
+      while (shortsPagers.size > 12) shortsPagers.delete(shortsPagers.keys().next().value);
+      return token;
+    };
+    if (videos.length < 4) videos = videos.concat(await found());
+    return { videos, more: pager() };
+  },
+  async 'yt:shortsMore'(token) {
+    const next = shortsPagers.get(token); if (!next) throw new Error('That list expired.');
+    shortsPagers.delete(token); return next();
   },
   async 'yt:suggest'(q) {
     const i = await innertube();
