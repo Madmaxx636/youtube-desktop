@@ -274,7 +274,7 @@ function reelEntry(e) {
 
 function collectVideos(nodes, out = []) {
   for (const n of nodes || []) {
-    if (['Video', 'CompactVideo', 'GridVideo', 'PlaylistVideo', 'ReelItem', 'ShortsLockupView'].includes(n.type)) {
+    if (['Video', 'Movie', 'CompactVideo', 'GridVideo', 'PlaylistVideo', 'ReelItem', 'ShortsLockupView'].includes(n.type)) {
       const m = mapVideo(n);
       if (m) out.push(m);
     } else if (n.type === 'LockupView' && n.content_type === 'VIDEO') {
