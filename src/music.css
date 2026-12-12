@@ -192,3 +192,8 @@
 
 /* the normal app steps aside while music mode is on */
 body.music-on{overflow:hidden}
+
+.mu-libtop{display:flex;justify-content:flex-end;padding-bottom:0}
+#mu-menu-pop{max-height:60vh;overflow-y:auto}
+.mu-row.drop{box-shadow:inset 0 2px 0 #fff}
+.mu-row.drop.below{box-shadow:inset 0 -2px 0 #fff}

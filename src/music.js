@@ -135,7 +135,10 @@
   function libraryPage() {
     const h = el('<div></div>');
     if (!signed()) { h.append(wrap(el('<div class="mu-empty"><h3>Sign in to see your library</h3><p>Your liked songs and playlists show up here.</p></div>'))); return h; }
-    fill(h, async () => { try { return { lib: await api.muLibrary() }; } catch (er) { return { pls: await api.mePlaylists() }; } }, (r) => {
+    const top = el('<div class="mu-wrap mu-libtop"><button class="mu-pill line">New playlist</button></div>'), body = el('<div></div>');
+    $('button', top).onclick = async () => { if (await makePlaylist()) setTimeout(() => tab('library'), 1500); };
+    h.append(top, body);
+    fill(body, async () => { try { return { lib: await api.muLibrary() }; } catch (er) { return { pls: await api.mePlaylists() }; } }, (r) => {
       const rec = store.get('mu.recent', []), out = [];
       if (r.lib) {
         const lib = r.lib, liked = lib.liked || { kind: 'playlist', id: 'LM', auth: true, title: 'Liked music', sub: 'Auto playlist' };
@@ -200,12 +203,31 @@
       }
       if (a.description) { const p = $('.mu-blurb', left); p.hidden = false; p.textContent = a.description; p.onclick = () => p.classList.toggle('open'); }
       const c = $('.mu-circles', left);
+      // your own playlists can be renamed and deleted; other people's playlists and albums can be saved to the library
+      const own = !!seed.auth && /^PL/.test(seed.id), listId = o.album ? a.playlistId : seed.id === 'LM' ? '' : seed.id;
+      if (own) right.dataset.own = seed.id;
+      let saved = false;
+      const paintSave = () => { const b = $('[data-c=save]', c); if (b) { b.innerHTML = saved ? I.libOn : I.lib; b.title = saved ? 'Remove from library' : 'Save to library'; b.setAttribute('aria-label', b.title); } };
+      if (!own && listId && signed()) api.muLibraryIds().then((x) => { saved = x.playlists.includes(listId); paintSave(); }).catch(() => {});
       c.innerHTML = `<button class="mu-circle" data-c="shuffle" title="Shuffle" aria-label="Shuffle">${I.shuffle}</button><button class="mu-circle big" data-c="play" title="Play" aria-label="Play">${I.play}</button><button class="mu-circle" data-c="more" title="More" aria-label="More">${I.dots}</button>`;
+      if (!own && listId) { c.insertAdjacentHTML('afterbegin', `<button class="mu-circle" data-c="save">${I.lib}</button>`); paintSave(); }
       c.onclick = (e) => {
-        const b = e.target.closest('[data-c]'); if (!b || !a.tracks.length) return;
+        const b = e.target.closest('[data-c]'); if (!b) return;
+        if (b.dataset.c === 'save') {
+          if (needSignIn('Sign in to save music to your library.')) return;
+          return void api.muSave(listId, !saved).then(() => { saved = !saved; paintSave(); say(saved ? 'Saved to library' : 'Removed from library'); }, (er) => say('Could not save: ' + er.message));
+        }
+        if (!a.tracks.length && b.dataset.c !== 'more') return;
         if (b.dataset.c === 'play') playList(a.tracks, 0);
         else if (b.dataset.c === 'shuffle') playList(shuffled(a.tracks), 0);
-        else menu(e, [['Play next', () => enqueue(a.tracks, true)], ['Add to queue', () => enqueue(a.tracks, false)], ['Copy link', () => copy(seed.kind === 'album' || o.album ? `https://music.youtube.com/browse/${seed.id}` : `https://music.youtube.com/playlist?list=${seed.id}`)]]);
+        else {
+          const items = [['Play next', () => enqueue(a.tracks, true)], ['Add to queue', () => enqueue(a.tracks, false)], ['Save to playlist…', () => pickPlaylist(e, a.tracks)]];
+          if (listId) items.push(['Download all', () => startPlaylistDownload(listId, a.title || seed.title, 'audio').then(() => say('Download started'), (er) => say('Could not download: ' + er.message))]);
+          items.push(['Copy link', () => copy(seed.kind === 'album' || o.album ? `https://music.youtube.com/browse/${seed.id}` : `https://music.youtube.com/playlist?list=${seed.id}`)]);
+          if (own) items.push(['Rename playlist…', async () => { const name = await askText('Rename playlist', a.title || seed.title); if (!name) return; try { await api.renamePlaylist(seed.id, name); $('h1', left).textContent = seed.title = a.title = name; say('Renamed'); } catch (er) { say('Could not rename: ' + er.message); } }],
+            ['Delete playlist', async () => { if (!confirm(`Delete “${a.title || seed.title}” from your account? This cannot be undone.`)) return; try { await api.deletePlaylist(seed.id); say('Playlist deleted'); tab('library'); } catch (er) { say('Could not delete: ' + er.message); } }]);
+          menu(e, items);
+        }
       };
       const n = reg(a.tracks);
       const one = (t, i) => (o.album ? row(t, n, { index: i + 1, art: false, line: dotted([t.cols?.[0] || t.artist, t.cols?.[1]]) }) : row(t, n));
@@ -350,8 +372,38 @@
     m.onclick = (ev) => { ev.stopPropagation(); const b = ev.target.closest('[data-k]'); if (!b) return; close(); items[+b.dataset.k][1](); };
     document.addEventListener('mousedown', close, true);
   }
+  // moves a song that is still to come; it stays after the one playing
+  let dragFrom = -1;
+  function move(from, to) {
+    to = Math.max(to, M.idx + 1);
+    if (from <= M.idx || from === to || !M.queue[from] || !M.queue[to]) return;
+    const [t] = M.queue.splice(from, 1);
+    M.queue.splice(to, 0, t);
+    if (M.panel === 'queue') panel('queue');
+  }
+
+  // ---------- your library: saving, playlists, downloads ----------
+  const needSignIn = (why) => { if (signed()) return false; promptLogin(why); return true; };
+  async function addTo(p, tracks) {
+    try { for (const t of tracks.slice(0, 100)) await api.addToPlaylist(p.id, t.id); say(tracks.length > 1 ? `${Math.min(100, tracks.length)} songs saved to ${p.title}` : 'Saved to ' + p.title); }
+    catch (er) { say('Could not save: ' + er.message); }
+  }
+  async function makePlaylist(tracks = []) {
+    if (needSignIn('Sign in to make playlists.')) return false;
+    const name = await askText('New playlist', '', 'Create'); if (!name) return false;
+    try { await api.createPlaylist(name, tracks.slice(0, 100).map((t) => t.id), 'PRIVATE'); say(`Made “${name}”`); return true; }
+    catch (er) { say('Could not make the playlist: ' + er.message); return false; }
+  }
+  async function pickPlaylist(e, tracks) {
+    if (needSignIn('Sign in to save songs to playlists.')) return;
+    let pls; try { pls = await api.mePlaylists(); } catch (er) { return say(er.message); }
+    menu(e, [['New playlist…', () => makePlaylist(tracks)], ...pls.filter((p) => !['WL', 'LL'].includes(p.id)).slice(0, 40).map((p) => [p.title, () => addTo(p, tracks)])]);
+  }
   function songMenu(e, it) {
-    const items = [['Start mix', () => playList([it], 0)], ['Play next', () => enqueue([it], true)], ['Add to queue', () => enqueue([it], false)]];
+    const own = e.target.closest?.('[data-own]')?.dataset.own, rowEl = e.target.closest?.('.mu-row');
+    const items = [['Start mix', () => playList([it], 0)], ['Play next', () => enqueue([it], true)], ['Add to queue', () => enqueue([it], false)],
+      ['Save to playlist…', () => pickPlaylist(e, [it])], ['Download', () => startDownload('audio', {}, { id: it.id, title: it.title })]];
+    if (own) items.push(['Remove from playlist', async () => { try { await api.removeFromPlaylist(own, it.id); rowEl?.remove(); say('Removed from the playlist'); } catch (er) { say('Could not remove: ' + er.message); } }]);
     if (it.albumId) items.push(['Go to album', () => open('album', { id: it.albumId, title: '' })]);
     if (it.artistId) items.push(['Go to artist', () => open('artist', { id: it.artistId, title: it.artist })]);
     items.push(['Copy link', () => copy(`https://music.youtube.com/watch?v=${it.id}`)]);
@@ -414,7 +466,14 @@
     if (kind === 'queue') {
       const n = reg(M.queue), from = Math.max(0, M.idx);
       body.innerHTML = M.queue.slice(from).map((t) => row(t, n, { line: t.artist || t.sub })).join('') || '<p class="mu-desc">Nothing queued.</p>';
-      body.querySelectorAll('.mu-row').forEach((r, i) => { r.dataset.q = from + i; }); mark(); return;
+      body.querySelectorAll('.mu-row').forEach((r, i) => {
+        r.dataset.q = from + i; r.draggable = i > 0;
+        r.ondragstart = (e) => { dragFrom = from + i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/x-q', r.dataset.q); };
+        r.ondragover = (e) => { if (e.dataTransfer.types.includes('text/x-q')) { e.preventDefault(); r.classList.add('drop'); r.classList.toggle('below', i === 0 || dragFrom < from + i); } };
+        r.ondragleave = () => r.classList.remove('drop');
+        r.ondrop = (e) => { e.preventDefault(); move(+e.dataTransfer.getData('text/x-q'), +r.dataset.q); };
+      });
+      mark(); return;
     }
     body.innerHTML = '<div class="mu-skel"></div>';
     try {

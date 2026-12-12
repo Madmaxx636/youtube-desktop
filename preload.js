@@ -91,6 +91,8 @@ contextBridge.exposeInMainWorld('api', {
   muArtist: (id) => call('mu:artist', id),
   muPlaylist: (id) => call('mu:playlist', id),
   muUpNext: (v, p) => call('mu:upnext', v, p),
+  muSave: (id, on) => call('mu:save', id, on),
+  muLibraryIds: () => call('mu:libraryIds'),
   muRadio: (p) => call('mu:radio', p),
   muRelated: (v) => call('mu:related', v),
   muBrowse: (id, p) => call('mu:browse', id, p),

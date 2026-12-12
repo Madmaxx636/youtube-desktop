@@ -1749,7 +1749,9 @@ handlers['mu:album'] = async (id) => {
   const hd = a.header || {};
   const artist = mText(hd.strapline_text_one) || hd.author?.name || '';
   const tracks = mItems(a.contents).map((t) => ({ ...t, thumb: t.thumb || mThumb(hd), artist: t.artist || t.cols[0] || artist, sub: t.sub || t.cols[0] || artist, album: { name: mText(hd.title), id } }));
-  return { id, title: mText(hd.title), sub: mText(hd.subtitle), second: mText(hd.second_subtitle), artist, artistId: hd.strapline_text_one?.endpoint?.payload?.browseId || hd.author?.channel_id || '', artistThumb: mThumb({ thumbnail: hd.strapline_thumbnail }), thumb: mThumb(hd), description: mText(hd.description?.description || hd.description), tracks };
+  // the album's own playlist id (for saving and downloading it)
+  let playlistId = ''; try { const seen = new WeakSet(); playlistId = (/OLAK5uy_[\w-]{20,}/.exec(JSON.stringify(a, (k, v) => { if (v && typeof v === 'object') { if (seen.has(v)) return undefined; seen.add(v); } return v; })) || [])[0] || ''; } catch {}
+  return { id, playlistId, title: mText(hd.title), sub: mText(hd.subtitle), second: mText(hd.second_subtitle), artist, artistId: hd.strapline_text_one?.endpoint?.payload?.browseId || hd.author?.channel_id || '', artistThumb: mThumb({ thumbnail: hd.strapline_thumbnail }), thumb: mThumb(hd), description: mText(hd.description?.description || hd.description), tracks };
 };
 handlers['mu:artist'] = async (id) => {
   const i = await innertube();
@@ -1812,6 +1814,18 @@ handlers['mu:library'] = async () => {
     else if (/^UC[\w-]{22}$/.test(bid)) out.artists.push({ kind: 'artist', id: bid, title, sub: lines.join(' • ') || 'Artist', thumb });
   }
   return out;
+};
+// Saving an album or playlist to the library (and taking it out again), and what is in there now.
+let libIds = null, libAt = 0;
+handlers['mu:save'] = async (playlistId, on) => {
+  await (await authed()).actions.execute(on ? '/like/like' : '/like/removelike', { target: { playlistId: checkPl(playlistId) } });
+  libIds = null; return true;
+};
+handlers['mu:libraryIds'] = async () => {
+  if (libIds && Date.now() - libAt < 5 * 60 * 1000) return libIds;
+  const l = await handlers['mu:library']();
+  libIds = { playlists: l.playlists.concat(l.albums).map((x) => x.id), artists: l.artists.map((x) => x.id) }; libAt = Date.now();
+  return libIds;
 };
 // The songs of one of your own lists (Liked Music, or a private or unlisted playlist) through the sign-in.
 handlers['mu:private'] = async (id, cursor) => {
