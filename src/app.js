@@ -446,10 +446,13 @@ function videoMenu(v, el) {
     if (!signedIn()) return promptLogin('Sign in to save videos to your playlists.');
     try {
       const pls = (await api.mePlaylists()).filter((p) => !['WL', 'LL'].includes(p.id)).slice(0, 38);
-      if (!pls.length) return toast('You have no playlists to save to.');
-      const pick = await api.contextMenu(pls.map((p) => ({ id: p.id, label: p.title })));
+      const pick = await api.contextMenu([{ id: '+new', label: 'New playlist…' }, ...(pls.length ? [{ type: 'separator' }] : []), ...pls.map((p) => ({ id: p.id, label: p.title }))]);
+      if (pick === '+new') return void newPlaylist(v);
       if (pick) { await api.addToPlaylist(pick, v.id); toast('Saved to ' + (pls.find((p) => p.id === pick)?.title || 'playlist')); }
     } catch (e) { toast('Could not save: ' + e.message); }
+  });
+  if (el?.dataset.own) add('unplaylist', 'Remove from this playlist', async () => {
+    try { await api.removeFromPlaylist(el.dataset.own, v.id); forgetPlaylists(); el.remove(); toast('Removed from the playlist'); } catch (e) { toast('Could not remove: ' + e.message); }
   });
   add('watched', w ? 'Mark as unwatched' : 'Mark as watched', () => { setWatched(v.id, !w); if (view === 'subs') renderSubs(); else el?.classList.toggle('watched', !w); });
   add('incog', 'Play without history', () => openVideo(v, { noHistory: true }));
@@ -862,6 +865,32 @@ function renderHistory(box, remote, err) {
   $('#hs-pause').onclick = async () => { await save({ pauseHistory: !settings.pauseHistory }); renderHistory(box, remote, err); };
 }
 const plIdFrom = (t) => /[?&]list=([\w-]+)/.exec(t)?.[1] || (/^[\w-]{13,}$/.test(t.trim()) ? t.trim() : null);
+// A small box asking for a line of text (Electron has no prompt()).
+function askText(title, value = '', ok = 'Save') {
+  return new Promise((resolve) => {
+    const ov = document.createElement('div'); ov.className = 'ask';
+    ov.innerHTML = `<form><h3>${esc(title)}</h3><input maxlength="150" spellcheck="false"><div><button type="button" data-no>Cancel</button><button type="submit">${esc(ok)}</button></div></form>`;
+    const done = (v) => { ov.remove(); resolve(v); };
+    const input = ov.querySelector('input'); input.value = value;
+    ov.querySelector('form').onsubmit = (e) => { e.preventDefault(); if (input.value.trim()) done(input.value.trim()); };
+    ov.querySelector('[data-no]').onclick = () => done(null);
+    ov.onclick = (e) => { if (e.target === ov) done(null); };
+    ov.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') done(null); };
+    document.body.appendChild(ov); input.focus(); input.select();
+  });
+}
+// Makes a private playlist, with a first video when there is one.
+async function newPlaylist(video) {
+  const name = await askText('New playlist', '', 'Create'); if (!name) return false;
+  try { await api.createPlaylist(name, video ? [video.id] : [], 'PRIVATE'); forgetPlaylists(); toast(video ? `Made “${name}” with this video` : `Made “${name}”`); return true; }
+  catch (e) { toast('Could not make the playlist: ' + e.message); return false; }
+}
+const forgetPlaylists = () => { for (const k of [...memoStore.keys()]) if (k.startsWith('p:')) memoStore.delete(k); };
+// Whether a playlist is one you can rename, delete and take videos out of.
+function ownPlaylist(pl) {
+  const me = auth.accounts.find((x) => x.id === auth.active);
+  return signedIn() && /^PL/.test(pl.id) && !!me && [ 'You', me.channel, me.name ].filter(Boolean).includes(pl.author);
+}
 async function showPlaylists() {
   navPush('playlists', {}); view = 'playlists'; showMain(); grid.innerHTML = '';
   const bar = document.createElement('div'); bar.className = 'channel-head';
@@ -875,6 +904,9 @@ async function showPlaylists() {
     for (const p of saved) grid.appendChild(playlistCard(p));
   }
   if (!signedIn()) return setStatus('Sign in to see your own playlists. You can still open any public playlist above.');
+  const add = document.createElement('button'); add.className = 'pillbtn'; add.textContent = 'New playlist';
+  add.onclick = async () => { if (await newPlaylist()) setTimeout(showPlaylists, 1500); };
+  bar.appendChild(add);
   await guarded('playlists', async () => { const l = await api.mePlaylists(); if (!l.length) setStatus('No playlists found.'); for (const p of l) grid.appendChild(playlistCard(p)); });
 }
 async function startPlaylistDownload(id, title, kind) {
@@ -920,7 +952,8 @@ function renderPlaylistPage(pl, opt = {}) {
     <section class="pl-list2" id="pl-list"></section></div>`;
   const list = $('#pl-list');
   if (!vids.length) list.innerHTML = '<div class="hint" style="padding:24px 0">This playlist has no videos.</div>';
-  for (const v of vids) list.appendChild(listRow(v, { queue: vids, playlist: true, info: { id: pl.id, title: pl.title, author: pl.author } }));
+  const mine = !opt.local && ownPlaylist(pl);
+  for (const v of vids) { const row = list.appendChild(listRow(v, { queue: vids, playlist: true, info: { id: pl.id, title: pl.title, author: pl.author } })); if (mine) row.dataset.own = pl.id; }
   box.querySelector('[data-ch]')?.addEventListener('click', (e) => openChannel(e.target.dataset.ch));
   $('#pl-play').onclick = () => { if (vids[0]) { queue = vids; openVideo(vids[0], { list: vids, listInfo: { id: pl.id, title: pl.title, author: pl.author } }); } };
   const dl = async (kind) => {
@@ -941,6 +974,11 @@ function renderPlaylistPage(pl, opt = {}) {
     const items = [{ id: 'shuffle', label: 'Shuffle play' }], run = { shuffle: () => { if (vids.length) { queue = [...vids].sort(() => Math.random() - 0.5); openVideo(queue[0], { list: queue, listInfo: { id: pl.id, title: pl.title + ' (shuffled)', author: pl.author } }); } } };
     if (!opt.local) {
       items.push({ type: 'separator' }, { id: 'dlv', label: 'Download all (video)' }, { id: 'dla', label: 'Download all (MP3)' }, { type: 'separator' }, { id: 'copy', label: 'Copy link' }, { id: 'web', label: 'Open on youtube.com' });
+      if (mine) {
+        items.push({ type: 'separator' }, { id: 'rename', label: 'Rename playlist…' }, { id: 'delete', label: 'Delete playlist' });
+        run.rename = async () => { const name = await askText('Rename playlist', pl.title); if (!name) return; try { await api.renamePlaylist(pl.id, name); forgetPlaylists(); pl.title = name; box.querySelector('h1').textContent = name; toast('Renamed'); } catch (e) { toast('Could not rename: ' + e.message); } };
+        run.delete = async () => { if (!confirm(`Delete “${pl.title}” from your account? This cannot be undone.`)) return; try { await api.deletePlaylist(pl.id); forgetPlaylists(); toast('Playlist deleted'); showPlaylists(); } catch (e) { toast('Could not delete: ' + e.message); } };
+      }
       run.dlv = () => dl('video'); run.dla = () => dl('audio'); run.copy = () => { api.copy(link); toast('Link copied'); }; run.web = () => api.openExternal(link);
     }
     api.contextMenu(items).then((id) => id && run[id]?.());
@@ -2600,7 +2638,8 @@ function renderPMenu() {
     api.mePlaylists().then((pls) => {
       if (pmPage !== 'saveplaylist') return; slot.remove();
       const own = pls.filter((p) => !['WL', 'LL'].includes(p.id)).slice(0, 80);
-      if (!own.length) return row('<span class="lb">You have no playlists to save to.</span>', () => {});
+      const video = current;
+      row(`${ic('plus')}<span class="lb">New playlist…</span>`, () => { closeP(); newPlaylist(video); });
       for (const p of own) row(`<span class="lb">${esc(p.title)}</span>`, async () => { closeP(); try { await api.addToPlaylist(p.id, current.id); toast('Saved to ' + p.title); } catch (e) { toast('Could not save: ' + e.message); } });
     }).catch((e) => { slot.innerHTML = `<span class="lb">Could not load playlists: ${esc(e.message)}</span>`; });
     return;

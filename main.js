@@ -167,6 +167,9 @@ async function tvPages(i, browseId, maxPages = 3, from = null) {
 }
 const histInfos = new Map();
 let perfNow = { data: false, power: false }; // set by the player with each stream request (data saver, power saving)
+const checkPl = (id) => { if (!/^[\w-]{2,64}$/.test(String(id || ''))) throw new Error('Bad playlist id.'); return String(id); };
+// A call made as a particular YouTube client (the library's own helper would pick another one, which the sign-in refuses).
+const execAs = (i, path, body, client) => Object.getPrototypeOf(i.actions).execute.call(i.actions, path, { ...body, client });
 const checkId = (id) => { if (!/^[\w-]{11}$/.test(String(id || ''))) throw new Error('Bad video id.'); return id; };
 const checkLang = (l) => { if (!/^[\w-]{2,24}$/.test(String(l || ''))) throw new Error('Bad language.'); return l; };
 const tileLines = (t) => (t.metadata?.tileMetadataRenderer?.lines || []).map((l) => (l.lineRenderer?.items || []).map((x) => rt(x.lineItemRenderer?.text)).filter((s) => s && s !== '•'));
@@ -1317,6 +1320,24 @@ const handlers = {
     await i.interact.comment(id, String(text));
     return true;
   },
+  // Playlist edits (the same calls the Android app uses).
+  async 'me:createPlaylist'(title, videoIds, privacy) {
+    title = String(title || '').trim().slice(0, 150); if (!title) throw new Error('The playlist needs a name.');
+    const ids = (Array.isArray(videoIds) ? videoIds : []).filter((v) => /^[\w-]{11}$/.test(v)).slice(0, 200);
+    const r = await execAs(await authed(), '/playlist/create', { title, privacyStatus: ['PUBLIC', 'UNLISTED', 'PRIVATE'].includes(privacy) ? privacy : 'PRIVATE', videoIds: ids, parse: false }, 'TV_EMBEDDED');
+    const d = r.data || r;
+    return { id: d.playlistId || (/"playlistId":"([\w-]+)"/.exec(JSON.stringify(d)) || [])[1] || '' };
+  },
+  async 'me:renamePlaylist'(playlistId, title) {
+    title = String(title || '').trim().slice(0, 150); if (!title) throw new Error('The playlist needs a name.');
+    await (await authed()).actions.execute('/browse/edit_playlist', { playlistId: checkPl(playlistId), actions: [{ action: 'ACTION_SET_PLAYLIST_NAME', playlistName: title }] });
+    return true;
+  },
+  async 'me:removeFromPlaylist'(playlistId, videoId) {
+    await (await authed()).actions.execute('/browse/edit_playlist', { playlistId: checkPl(playlistId), actions: [{ action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: checkId(videoId) }] });
+    return true;
+  },
+  async 'me:deletePlaylist'(playlistId) { await execAs(await authed(), '/playlist/delete', { playlistId: checkPl(playlistId) }, 'TV_EMBEDDED'); return true; },
   async 'me:addToPlaylist'(playlistId, videoId) { const i = await authed(); await i.playlist.addVideos(playlistId, [videoId]); return true; },
 
   // ----- playlists / captions / downloads -----

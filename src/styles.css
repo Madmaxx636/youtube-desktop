@@ -1141,3 +1141,8 @@ body.classic .card .cardav{display:none}body.classic .card .ci:has(.cardav){padd
 .post-comments{margin-top:14px;border-top:1px solid var(--line);padding-top:12px;font-size:13px}.post-comments>div{display:flex;gap:10px;margin-bottom:12px}
 .post-comments img{width:28px;height:28px;border-radius:50%;flex-shrink:0}.post-comments p{margin:2px 0;white-space:pre-wrap}.post-comments small{color:var(--fg2);display:inline-flex;gap:4px;align-items:center}
 .posts-more{margin:14px 0 24px}
+
+.ask{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6)}
+.ask form{background:var(--bg2);border-radius:12px;padding:20px;width:min(360px,90vw);display:flex;flex-direction:column;gap:14px}
+.ask h3{margin:0;font-size:16px}.ask input{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.ask div{display:flex;justify-content:flex-end;gap:10px}.ask button{border-radius:18px;padding:8px 16px;background:var(--bg3)}.ask button[type=submit]{background:var(--fg);color:var(--bg)}
