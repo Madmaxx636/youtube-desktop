@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
 
 The app now looks and behaves much more like youtube.com and music.youtube.com.
 
