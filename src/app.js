@@ -1003,6 +1003,27 @@ document.addEventListener('error', (e) => { // a picture whose address went stal
 
 // ---------- channel pages (header, banner, tabs, shelves, sorting, endless paging) ----------
 let chanState = null;
+function postCard(p, channelId) {
+  const el = document.createElement('article'); el.className = 'post';
+  el.innerHTML = `<header><img src="${esc(p.avatar)}" alt=""><b>${esc(p.author)}</b><span>${esc(p.published)}</span></header><div class="post-text">${rich(p.text)}</div>
+    ${p.images.length ? `<div class="post-imgs${p.images.length > 1 ? ' many' : ''}">${p.images.map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</div>` : ''}
+    ${p.poll ? `<div class="post-poll">${p.poll.choices.map((c) => `<div>${esc(c)}</div>`).join('')}<small>${esc(p.poll.total)}</small></div>` : ''}
+    <div class="post-att"></div>
+    <footer><span>${ic('up')}${esc(p.likes)}</span><button>${ic('comment')}<span>${esc(p.comments || 'Comments')}</span></button></footer><div class="post-comments" hidden></div>`;
+  if (p.video) el.querySelector('.post-att').appendChild(card(p.video, {}));
+  if (p.playlist) el.querySelector('.post-att').appendChild(playlistCard(p.playlist));
+  const box = el.querySelector('.post-comments');
+  el.querySelector('footer button').onclick = async () => {
+    box.hidden = !box.hidden; if (box.hidden || box.childElementCount) return;
+    box.textContent = 'Loading comments…';
+    try {
+      const list = await api.postComments(p.id, channelId);
+      box.textContent = list.length ? '' : 'No comments.';
+      for (const c of list) { const row = document.createElement('div'); row.innerHTML = `<img src="${esc(c.avatar)}" alt=""><div><b>${esc(c.author)}</b> <small>${esc(c.published)}</small><p>${rich(c.text)}</p>${c.likes ? `<small>${ic('up')}${esc(c.likes)}</small>` : ''}</div>`; box.appendChild(row); }
+    } catch (e) { box.textContent = 'Could not load the comments: ' + e.message; }
+  };
+  return el;
+}
 function channelCard(c) {
   const el = document.createElement('div'); el.className = 'card chcard';
   el.innerHTML = `<div class="av">${c.avatar ? `<img loading="lazy" decoding="async" src="${esc(c.avatar)}">` : ''}</div><h3>${esc(c.name)}</h3><div class="meta">${esc([c.handle, c.subs].filter(Boolean).join(' • '))}</div>`;
@@ -1064,6 +1085,20 @@ function renderChanTab(body, tab, r, req) {
       row.addEventListener('scroll', arrows, { passive: true }); new ResizeObserver(arrows).observe(row);
       body.appendChild(sec);
     }
+    return;
+  }
+  if (tab === 'Posts') {
+    const list = document.createElement('div'); list.className = 'posts'; body.appendChild(list);
+    for (const p of r.posts) list.appendChild(postCard(p, st.id));
+    if (!r.posts.length) list.innerHTML = '<div class="hint" style="padding:24px 0">This channel has not posted anything.</div>';
+    let more = r.more;
+    const btn = document.createElement('button'); btn.className = 'pillbtn posts-more'; btn.textContent = 'Show more posts'; btn.hidden = !more; body.appendChild(btn);
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try { const n = await api.channelTab(st.id, 'Posts', undefined, more); if (st.req !== req) return; for (const p of n.posts) list.appendChild(postCard(p, st.id)); more = n.more; btn.hidden = !more; }
+      catch (e) { toast(e.message); }
+      btn.disabled = false;
+    };
     return;
   }
   if (r.sorts && tab !== 'Playlists') {

@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('api', {
   home: feed('yt:home'),
   search: feed('yt:search'),
   suggest: (q) => call('yt:suggest', q),
+  postComments: (p, c) => call('yt:postComments', p, c),
   chatOpen: (id) => call('yt:chatOpen', id),
   chatRead: (t) => call('yt:chatRead', t),
   chatFilter: (t, f) => call('yt:chatFilter', t, f),
