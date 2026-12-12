@@ -1,17 +1,29 @@
 // Music mode: one click turns the whole window into a YouTube Music style app (Home, Explore, Library, search, albums, artists, playlists,
-// a player bar, a queue and lyrics) until it is switched off. It plays through its own <audio>, so the video player is left alone (and paused).
+// a player bar, a now-playing page with the queue, lyrics and related songs) until it is switched off. It plays through its own <audio>,
+// so the video player is left alone (and paused).
 (() => {
-  const P = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">${d}</svg>`;
+  const P = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">${d}</svg>`;
+  const L = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const I = {
     play: P('<path d="M8 5v14l11-7z"/>'), pause: P('<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>'),
     next: P('<path d="M6 6l9 6-9 6zM16 6h2v12h-2z"/>'), prev: P('<path d="M18 6l-9 6 9 6zM6 6h2v12H6z"/>'),
-    shuffle: P('<path d="M16 3h5v5l-2-2-4 4-1.4-1.4L17.6 4.6zM3 6h4l9 12h5v-2l-2 2zM3 18h4l2-3-1.4-1.9L6 16H3z"/>'),
-    repeat: P('<path d="M7 7h10v3l4-4-4-4v3H5v6h2zM17 17H7v-3l-4 4 4 4v-3h12v-6h-2z"/>'),
-    like: P('<path d="M2 21h4V9H2zM22 10c0-1.1-.9-2-2-2h-6l1-4.6v-.3c0-.4-.2-.8-.4-1.1L13.6 1 7.3 7.3C7.1 7.5 7 7.8 7 8v11c0 1.1.9 2 2 2h9c.8 0 1.5-.5 1.8-1.2l3-7c.1-.2.2-.5.2-.8z"/>'),
-    home: P('<path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z"/>'), explore: P('<path d="M12 2a10 10 0 100 20 10 10 0 000-20zm3.5 6.5l-2 5-5 2 2-5z"/>'),
-    lib: P('<path d="M4 4h2v16H4zM8 4h2v16H8zM12.5 4.5l1.9-.5 4 15.5-1.9.5z"/>'), search: P('<path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 109.5 16a6.5 6.5 0 004.2-1.6l.3.3v.8l5 5 1.5-1.5zm-6 0a4.5 4.5 0 110-9 4.5 4.5 0 010 9z"/>'),
-    queue: P('<path d="M3 6h12v2H3zM3 10h12v2H3zM3 14h8v2H3zM17 12v7l5-3.5z"/>'), video: P('<path d="M4 6h11a2 2 0 012 2v2l5-3v10l-5-3v2a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2z"/>'),
-    vol: P('<path d="M3 9v6h4l5 5V4L7 9zM16.5 12A4.5 4.5 0 0014 8v8a4.5 4.5 0 002.5-4z"/>'), note: P('<path d="M12 3v10.6A4 4 0 1014 17V7h4V3z"/>'),
+    shuffle: L('<path d="M3 7h3c6 0 6 10 12 10h3M3 17h3c2 0 3.200-1 4.200-2.500M13.800 9.500C14.800 8 16 7 18 7h3M18 4l3 3-3 3M18 14l3 3-3 3"/>'),
+    repeat: L('<path d="M17 3l4 4-4 4M3 11V9a2 2 0 0 1 2-2h16M7 21l-4-4 4-4M21 13v2a2 2 0 0 1-2 2H3"/>'),
+    one: L('<path d="M17 3l4 4-4 4M3 11V9a2 2 0 0 1 2-2h16M7 21l-4-4 4-4M21 13v2a2 2 0 0 1-2 2H3M11 10.500l1.500-.800V15"/>'),
+    like: L('<path d="M7 11v9H4v-9zM7 11l4-7a2 2 0 0 1 2 2v4h5.500a2 2 0 0 1 2 2.300l-1.200 6a2 2 0 0 1-2 1.700H7"/>'),
+    dislike: L('<g transform="rotate(180 12 12)"><path d="M7 11v9H4v-9zM7 11l4-7a2 2 0 0 1 2 2v4h5.500a2 2 0 0 1 2 2.300l-1.200 6a2 2 0 0 1-2 1.700H7"/></g>'),
+    home: L('<path d="M3.500 10L12 3l8.500 7v10.500H15V14H9v6.500H3.500z"/>'), homeOn: P('<path d="M3 10l9-7.500L21 10v11h-6v-7H9v7H3z"/>'),
+    explore: L('<circle cx="12" cy="12" r="9"/><path d="M15.500 8.500l-2 5-5 2 2-5z"/>'), exploreOn: P('<path d="M12 2a10 10 0 100 20 10 10 0 000-20zm3.800 6.200l-2.200 5.400-5.400 2.200 2.200-5.400z"/>'),
+    lib: L('<path d="M6 3.500h12v17l-6-4-6 4z"/>'), libOn: P('<path d="M5 2.500h14v19.800l-7-4.600-7 4.600z"/>'),
+    search: L('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.800-3.800"/>'), menu: L('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+    left: L('<path d="M15 6l-6 6 6 6"/>'), right: L('<path d="M9 6l6 6-6 6"/>'), up: L('<path d="M6 15l6-6 6 6"/>'), down: L('<path d="M6 9l6 6 6-6"/>'),
+    video: P('<path d="M4 6h11a2 2 0 012 2v2l5-3v10l-5-3v2a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2z"/>'), vol: P('<path d="M3 9v6h4l5 5V4L7 9zM16.500 12A4.500 4.500 0 0014 8v8a4.500 4.500 0 002.500-4z"/>'),
+    mute: L('<path d="M11 5L6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6"/>'), note: P('<path d="M12 3v10.600A4 4 0 1014 17V7h4V3z"/>'),
+    dots: P('<circle cx="12" cy="5" r="1.800"/><circle cx="12" cy="12" r="1.800"/><circle cx="12" cy="19" r="1.800"/>'),
+    mix: L('<circle cx="12" cy="12" r="1.500" fill="currentColor"/><path d="M8.500 15.500a5 5 0 0 1 0-7M15.500 8.500a5 5 0 0 1 0 7M5.600 18.400a9 9 0 0 1 0-12.800M18.400 5.600a9 9 0 0 1 0 12.800"/>'),
+    newrel: L('<circle cx="12" cy="12" r="9"/><circle cx="10.500" cy="14.500" r="2"/><path d="M12.500 14.500V7.500l3 1.500"/>'),
+    chart: L('<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>'), mood: L('<circle cx="12" cy="12" r="9"/><path d="M8 14c1 1.500 2.400 2.200 4 2.200s3-.700 4-2.200M9 9.500h.01M15 9.500h.01"/>'),
+    podcast: L('<circle cx="12" cy="11" r="2"/><path d="M12 16v5M7.500 15a6 6 0 1 1 9 0"/>'), plus: L('<path d="M12 5v14M5 12h14"/>'),
   };
   const api = window.api, $ = (s, r = document) => r.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -19,165 +31,277 @@
   const say = (m) => { try { toast(m); } catch {} };
   const signed = () => { try { return !!signedIn(); } catch { return false; } };
 
-  const M = { on: false, tab: 'home', stack: [], queue: [], idx: -1, now: null, shuffle: false, repeat: 'off', radio: false, panel: '', token: 0 };
+  const M = { on: false, tab: 'home', stack: [], queue: [], idx: -1, now: null, shuffle: false, repeat: 'off', radio: false, panel: '', token: 0, rating: '' };
   const audio = new Audio(); audio.preload = 'auto';
   let root, pageEl, barEl, panelEl, loadSeq = 0;
 
   const thumb = (u) => (u ? `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.classList.add('noimg')">` : '<img class="noimg" alt="">');
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const dataOf = (el) => { const t = el.closest('[data-i]'); return t ? JSON.parse(t.dataset.i) : null; };
-  const pack = (it) => esc(JSON.stringify({ kind: it.kind, id: it.id, title: it.title, sub: it.sub, thumb: it.thumb, auth: it.auth || undefined }));
-
-  // ---------- pages ----------
-  async function fill(host, load, render) {
-    host.innerHTML = '<div class="mu-skel"></div>';
-    try { const r = await load(); host.innerHTML = ''; const out = render(r); host.append(...[].concat(out).filter(Boolean)); mark(); requestAnimationFrame(fitShelves); }
-    catch (e) { host.innerHTML = ''; const d = document.createElement('div'); d.className = 'mu-empty'; d.innerHTML = `<h3>Could not load this</h3><p>${esc(e.message || e)}</p><button class="mu-pill">Try again</button>`; d.querySelector('button').onclick = () => fill(host, load, render); host.append(d); }
-  }
+  const pack = (it) => esc(JSON.stringify({ kind: it.kind, id: it.id, title: it.title, sub: it.sub, thumb: it.thumb, auth: it.auth || undefined, artist: it.artist || undefined, artistId: it.artistId || undefined, albumId: it.album?.id || it.albumId || undefined }));
   const el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
+  const dotted = (list) => (list || []).filter(Boolean).join(' • ');
+  const shuffled = (list) => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  // ---------- building blocks ----------
+  async function fill(host, load, render) {
+    host.innerHTML = '<div class="mu-wrap"><div class="mu-skel"></div></div>';
+    try { const r = await load(); host.innerHTML = ''; const out = render(r); host.append(...[].concat(out).filter(Boolean)); mark(); requestAnimationFrame(fitShelves); }
+    catch (e) { host.innerHTML = ''; const d = el(`<div class="mu-wrap"><div class="mu-empty"><h3>Could not load this</h3><p>${esc(e.message || e)}</p><button class="mu-pill">Try again</button></div></div>`); $('button', d).onclick = () => fill(host, load, render); host.append(d); }
+  }
+  const wrap = (...kids) => { const d = el('<div class="mu-wrap"></div>'); d.append(...kids.flat().filter(Boolean)); return d; };
+  // the soft colour wash behind a page, taken from its artwork
+  const wash = (url) => { const d = el('<div class="mu-wash" aria-hidden="true"></div>'); if (url) d.style.backgroundImage = `url("${url.replace(/["\\\n]/g, '')}")`; return d; };
   function card(it) {
     const round = it.kind === 'artist' ? ' round' : '';
-    return `<div class="mu-card${round}" data-i="${pack(it)}"><div class="mu-art">${thumb(it.thumb)}${it.kind === 'song' ? `<span class="mu-hov">${I.play}</span>` : ''}</div><b>${esc(it.title)}</b><span>${esc(it.sub || (it.kind === 'artist' ? 'Artist' : ''))}</span></div>`;
+    const hov = it.kind === 'artist' ? '' : `<span class="mu-hov"></span><button class="mu-cardplay" data-play title="Play" aria-label="Play">${I.play}</button>`;
+    return `<div class="mu-card${round}" data-i="${pack(it)}"><div class="mu-art">${thumb(it.thumb)}${hov}</div><b title="${esc(it.title)}">${esc(it.title)}</b><span>${esc(it.sub || (it.kind === 'artist' ? 'Artist' : ''))}</span></div>`;
   }
+  // A row: { index } numbers it (album), { art: false } drops the picture, { line } is the grey text under the title, { cols } are table columns.
   function row(it, list, o = {}) {
-    return `<div class="mu-row" data-id="${esc(it.id)}" data-i="${pack(it)}" data-n="${list}"><span class="mu-idx">${o.index || ''}</span><div class="mu-th">${thumb(it.thumb)}<span class="mu-hov">${I.play}</span></div><div class="mu-tx"><b>${esc(it.title)}</b><span>${esc(it.sub)}</span></div><span class="mu-dur">${esc(it.duration || '')}</span></div>`;
+    const line = o.line != null ? o.line : it.sub;
+    const cols = o.cols ? o.cols.map((c) => `<span class="mu-col">${esc(c)}</span>`).join('') : '';
+    return `<div class="mu-row${o.cols ? ' table' : ''}" data-id="${esc(it.id)}" data-i="${pack(it)}" data-n="${list}">${o.index ? `<span class="mu-idx"><i>${o.index}</i>${I.play}</span>` : ''}${o.art === false ? '' : `<div class="mu-th${it.kind === 'artist' ? ' round' : ''}">${thumb(it.thumb)}<span class="mu-hov">${I.play}</span></div>`}<div class="mu-tx"><b>${esc(it.title)}</b>${o.cols ? '' : `<span>${esc(line)}</span>`}</div>${cols}<button class="mu-dots" data-menu title="More" aria-label="More">${I.dots}</button><span class="mu-dur">${esc(it.duration || '')}</span></div>`;
   }
   const lists = new Map(); let listN = 0;   // song lists that rows point at (by number), so a click knows which queue to build
-  const reg = (tracks) => { lists.set(++listN, tracks); if (lists.size > 40) lists.delete(lists.keys().next().value); return listN; };
+  const reg = (tracks) => { lists.set(++listN, tracks); if (lists.size > 60) lists.delete(lists.keys().next().value); return listN; };
   function shelf(s) {
-    if (!s.items.length) return null;
+    const navs = s.navs || [];
+    if (!s.items.length && !navs.length) return null;
     const songs = s.items.filter((x) => x.kind === 'song');
-    const asRows = songs.length === s.items.length && s.items.length > 4;
+    const asRows = !navs.length && songs.length === s.items.length && s.items.length > 4;
     const n = asRows ? reg(songs) : 0;
-    const d = el(`<section class="mu-shelf"><div class="mu-shead"><div class="mu-sht"><h2>${esc(s.title || '')}</h2>${s.sub ? `<p class="mu-ss">${esc(s.sub)}</p>` : ''}</div><button class="mu-arrow" data-dir="-1" title="Back" hidden>‹</button><button class="mu-arrow" data-dir="1" title="More" hidden>›</button></div><div class="mu-track ${asRows ? 'mu-cols' : 'mu-scroll'}">${asRows ? s.items.slice(0, 24).map((it, i) => row(it, n)).join('') : s.items.map(card).join('')}</div></section>`);
-    if (asRows) d.dataset.list = n;
+    const body = navs.length ? navs.map(navBtn).join('') : asRows ? s.items.slice(0, 24).map((it) => row(it, n, { line: it.sub || dotted(it.cols) })).join('') : s.items.map(card).join('');
+    const d = el(`<section class="mu-shelf"><div class="mu-shead"><div class="mu-sht">${s.sub ? `<p class="mu-over">${esc(s.sub)}</p>` : ''}<h2>${esc(s.title || '')}</h2></div>${s.more ? '<button class="mu-more-btn">More</button>' : ''}<button class="mu-arrow" data-dir="-1" title="Back" aria-label="Back" hidden>${I.left}</button><button class="mu-arrow" data-dir="1" title="More" aria-label="Forward" hidden>${I.right}</button></div><div class="mu-track ${navs.length ? 'mu-navs' : asRows ? 'mu-cols' : 'mu-scroll'}">${body}</div></section>`);
     const track = d.querySelector('.mu-track');
     for (const b of d.querySelectorAll('.mu-arrow')) b.onclick = () => { const gap = parseFloat(getComputedStyle(track).columnGap) || 0; track.scrollBy({ left: +b.dataset.dir * (track.clientWidth + gap), behavior: 'smooth' }); setTimeout(() => paintArrows(d), 600); };
+    if (s.more) $('.mu-more-btn', d).onclick = () => open('browse', { ...s.more, title: s.title });
     return d;
   }
+  // the coloured "Moods & genres" buttons: the stripe colour follows the name, so it stays the same from one visit to the next
+  const STRIPES = ['#a9c7ff', '#a8ffa8', '#b388ff', '#ff9140', '#8b4bea', '#3d7eff', '#17b512', '#d9d9d9', '#d90c0c', '#ffee80', '#0ea5c9', '#ff66b2'];
+  const hue = (s) => STRIPES[[...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % STRIPES.length];
+  const navBtn = (n) => `<button class="mu-nav" style="border-left-color:${hue(n.title)}" data-nav="${esc(JSON.stringify(n))}">${esc(n.title)}</button>`;
   // Shelves fit the window exactly: as many whole cards as there is room for, no scrollbar, and the arrows page through the rest (like YouTube Music on a computer).
   function paintArrows(sec) {
     const t = sec.querySelector('.mu-track'); if (!t) return;
-    const [back, more] = sec.querySelectorAll('.mu-arrow');
+    const [back, more] = sec.querySelectorAll('.mu-arrow'); if (!back) return;
     back.hidden = more.hidden = t.scrollWidth <= t.clientWidth + 2;
     back.disabled = t.scrollLeft <= 2; more.disabled = t.scrollLeft + t.clientWidth >= t.scrollWidth - 2;
   }
   function fitShelves() {
     if (!pageEl) return;
-    const w = pageEl.clientWidth - 64; if (w <= 0) return;
-    const cards = Math.max(2, Math.floor((w + 18) / (176 + 18))), cols = Math.max(1, Math.floor((w + 24) / (300 + 24)));
+    const box = pageEl.querySelector('.mu-shelf'); if (!box) return;
+    const w = box.clientWidth; if (w <= 0) return;
+    const cards = Math.max(2, Math.floor((w + 24) / (144 + 24))), cols = Math.max(1, Math.floor((w + 24) / (300 + 24)));
     pageEl.style.setProperty('--mu-n', cards); pageEl.style.setProperty('--mu-c', cols);
     for (const sec of pageEl.querySelectorAll('.mu-shelf')) { const t = sec.querySelector('.mu-track'); if (t) t.scrollLeft = 0; paintArrows(sec); }
   }
   const sections = (r) => r.sections.map(shelf);
-  function homePage(chip) {
-    const host = document.createElement('div');
+
+  // ---------- pages ----------
+  function homePage() {
+    const host = el('<div></div>'), bg = wash(''), chips = el('<div class="mu-chips"></div>'), body = el('<div></div>');
+    host.append(bg, wrap(chips), body);
     const recent = store.get('mu.recent', []);
-    const chips = el('<div class="mu-chips"></div>');
-    const body = document.createElement('div');
-    host.append(chips, body);
     const run = (c) => fill(body, () => api.muHome(c || ''), (r) => {
       if (!c && !chips.children.length) r.chips.forEach((x) => { const b = el(`<button class="mu-chip">${esc(x)}</button>`); b.onclick = () => { chips.querySelectorAll('.on').forEach((e) => e.classList.remove('on')); if (chips._on === x) { chips._on = ''; run(''); } else { chips._on = x; b.classList.add('on'); run(x); } }; chips.append(b); });
-      const out = [];
-      if (!c && recent.length) out.push(shelf({ title: 'Listen again', items: recent.slice(0, 20) }));
-      return out.concat(sections(r));
+      const first = r.sections.flatMap((s) => s.items).find((x) => x.thumb);
+      if (first) bg.style.backgroundImage = `url("${first.thumb.replace(/["\\\n]/g, '')}")`;
+      return wrap(!c && recent.length ? shelf({ title: 'Listen again', items: recent.slice(0, 20) }) : null, sections(r));
     });
     run('');
     return host;
   }
-  function explorePage() { const h = document.createElement('div'); fill(h, () => api.muExplore(), sections); return h; }
+  const TILES = { FEmusic_new_releases: I.newrel, FEmusic_charts: I.chart, FEmusic_moods_and_genres: I.mood, FEmusic_non_music_audio: I.podcast };
+  function explorePage() {
+    const h = el('<div></div>');
+    fill(h, () => api.muExplore(), (r) => {
+      const tiles = el(`<div class="mu-tiles">${(r.buttons || []).map((b) => `<button class="mu-tile" data-nav="${esc(JSON.stringify(b))}">${TILES[b.browseId] || I.note}<span>${esc(b.title)}</span></button>`).join('')}</div>`);
+      return wrap(tiles, sections(r));
+    });
+    return h;
+  }
+  function browsePage(seed) {
+    const h = el('<div></div>'), body = el('<div></div>');
+    h.append(wrap(el(`<h1 class="mu-h1">${esc(seed.title || '')}</h1>`)), body);
+    fill(body, () => api.muBrowse(seed.browseId, seed.params), (r) => {
+      if (!r.sections.length) return wrap(el('<div class="mu-empty"><h3>Nothing here</h3></div>'));
+      // the "all moods" page is a wall of buttons rather than a sideways shelf
+      return wrap(r.sections.map((s) => (seed.browseId === 'FEmusic_moods_and_genres' && s.navs.length ? el(`<section class="mu-shelf"><div class="mu-shead"><div class="mu-sht"><h2>${esc(s.title)}</h2></div></div><div class="mu-navwall">${s.navs.map(navBtn).join('')}</div></section>`) : shelf(s))));
+    });
+    return h;
+  }
   function libraryPage() {
-    const h = document.createElement('div');
-    if (!signed()) { h.innerHTML = '<div class="mu-empty"><h3>Sign in to see your library</h3><p>Your liked songs and playlists show up here.</p></div>'; return h; }
+    const h = el('<div></div>');
+    if (!signed()) { h.append(wrap(el('<div class="mu-empty"><h3>Sign in to see your library</h3><p>Your liked songs and playlists show up here.</p></div>'))); return h; }
     fill(h, async () => { try { return { lib: await api.muLibrary() }; } catch (er) { return { pls: await api.mePlaylists() }; } }, (r) => {
       const rec = store.get('mu.recent', []), out = [];
       if (r.lib) {
-        const L = r.lib, liked = L.liked || { kind: 'playlist', id: 'LM', auth: true, title: 'Liked music', sub: 'Auto playlist' };
+        const lib = r.lib, liked = lib.liked || { kind: 'playlist', id: 'LM', auth: true, title: 'Liked music', sub: 'Auto playlist' };
         out.push(shelf({ title: 'Your library', items: [liked] }));
         if (rec.length) out.push(shelf({ title: 'Recently played', items: rec.slice(0, 20) }));
-        for (const [t, k] of [['Playlists', 'playlists'], ['Albums', 'albums'], ['Artists', 'artists']]) if (L[k].length) out.push(shelf({ title: t, items: L[k] }));
-        return out;
+        for (const [t, k] of [['Playlists', 'playlists'], ['Albums', 'albums'], ['Artists', 'artists']]) if (lib[k].length) out.push(shelf({ title: t, items: lib[k] }));
+        return wrap(out);
       }
       const items = r.pls.filter((p) => p.id !== 'WL').map((p) => ({ kind: 'playlist', id: p.id, title: p.id === 'LL' ? 'Liked songs' : p.title, sub: p.meta || 'Playlist', thumb: p.thumb }));
-      return [rec.length ? shelf({ title: 'Recently played', items: rec.slice(0, 20) }) : null, shelf({ title: 'Playlists', items })];
+      return wrap(rec.length ? shelf({ title: 'Recently played', items: rec.slice(0, 20) }) : null, shelf({ title: 'Playlists', items }));
     });
     return h;
   }
-  function searchPage(q) {
-    const h = document.createElement('div'); h.innerHTML = `<h1 class="mu-h1">Results for “${esc(q)}”</h1>`;
-    const b = document.createElement('div'); h.append(b);
-    fill(b, () => api.muSearch(q), (r) => {
-      if (!r.sections.length) return el('<div class="mu-empty"><h3>No results</h3></div>');
-      const [top, ...rest] = r.sections, all = rest.flatMap((x) => x.items), seen = new Set(top.items.map((x) => x.kind + x.id));
-      const block = (title, items) => { const songs = items.filter((x) => x.kind === 'song'); const n = reg(songs); return el(`<section class="mu-shelf"><h2>${esc(title)}</h2><div class="mu-list">${items.map((t) => row(t, n)).join('')}</div></section>`); };
-      const out = [block('Top result', top.items)];
-      for (const [name, f] of [['Songs', (x) => x.kind === 'song' && !x.video], ['Videos', (x) => x.kind === 'song' && x.video], ['Albums', (x) => x.kind === 'album'], ['Artists', (x) => x.kind === 'artist'], ['Playlists', (x) => x.kind === 'playlist']]) {
-        const items = all.filter((x) => f(x) && !seen.has(x.kind + x.id)); if (items.length) out.push(block(name, items));
+  const FILTERS = [['song', 'Songs'], ['video', 'Videos'], ['album', 'Albums'], ['artist', 'Artists'], ['playlist', 'Playlists']];
+  const KIND = { song: 'Song', album: 'Album', artist: 'Artist', playlist: 'Playlist' };
+  // the grey line under a search result: "Song • Daft Punk • 8.1M plays"
+  const resultLine = (x, filtered) => { const t = dotted(x.cols) || x.sub || ''; const kind = x.video ? 'Video' : KIND[x.kind]; return !filtered && t && !/^(Song|Video|Album|Single|EP|Artist|Playlist|Episode|Podcast|Profile)\b/.test(t) ? `${kind} • ${t}` : t || kind; };
+  function searchPage(seed) {
+    const h = el('<div class="mu-search-page"></div>'), body = el('<div></div>');
+    const chips = el(`<div class="mu-chips">${FILTERS.map(([k, l]) => `<button class="mu-chip${seed.f === k ? ' on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>`);
+    chips.onclick = (e) => { const b = e.target.closest('[data-f]'); if (!b) return; M.stack.pop(); open('search', { q: seed.q, f: seed.f === b.dataset.f ? '' : b.dataset.f }); };
+    h.append(wrap(chips), body);
+    fill(body, () => api.muSearch(seed.q, seed.f || ''), (r) => {
+      if (!r.card && !r.items.length) return wrap(el('<div class="mu-empty"><h3>No results</h3></div>'));
+      const out = [];
+      if (r.card) out.push(topCard(r.card));
+      const songs = r.items.filter((x) => x.kind === 'song'), n = reg(songs);
+      out.push(el(`<div class="mu-list results">${r.items.map((x) => row(x, n, { line: resultLine(x, !!seed.f) })).join('')}</div>`));
+      return wrap(out);
+    });
+    return h;
+  }
+  function topCard(c) {
+    const songs = c.items.filter((x) => x.kind === 'song'), n = reg(songs);
+    const artist = c.kind === 'artist';
+    const d = el(`<section class="mu-top-card"><div class="mu-tc-main" data-i="${pack(c)}"><div class="mu-tc-art${artist ? ' round' : ''}">${thumb(c.thumb)}</div><div class="mu-tc-tx"><h2>${esc(c.title)}</h2><p>${esc(c.sub)}</p><div class="mu-act">
+      <button class="mu-pill pri" data-tc="play">${artist ? I.shuffle : I.play}<span>${artist ? 'Shuffle' : 'Play'}</span></button><button class="mu-pill line" data-tc="mix">${I.mix}<span>Mix</span></button></div></div></div>
+      <div class="mu-tc-songs">${songs.slice(0, 3).map((x) => row(x, n, { line: resultLine(x, false) })).join('')}</div></section>`);
+    d.querySelector('.mu-act').onclick = (e) => {
+      e.stopPropagation(); const b = e.target.closest('[data-tc]'); if (!b) return;
+      const id = b.dataset.tc === 'mix' ? c.lists[1] : c.lists[0];
+      if (c.kind === 'song') return playList([c], 0);
+      if (id) return playRadio(id);
+      playCollection(c, b.dataset.tc !== 'mix');
+    };
+    return d;
+  }
+  // Album and playlist pages: the cover and its buttons stay on the left, the songs scroll on the right.
+  function trackPage(seed, load, o = {}) {
+    const h = el('<div></div>'), bg = wash(seed.thumb);
+    const left = el(`<div class="mu-side-head"><div class="mu-by" hidden></div><div class="mu-cover">${thumb(seed.thumb)}</div><h1>${esc(seed.title || '')}</h1><p class="mu-meta">${esc(seed.sub || '')}</p><p class="mu-meta mu-second"></p><p class="mu-blurb" hidden></p><div class="mu-circles"></div></div>`);
+    const right = el('<div class="mu-tracks"></div>'); const two = el('<div class="mu-two"></div>'); two.append(left, right);
+    h.append(bg, wrap(two));
+    fill(right, load, (a) => {
+      $('h1', left).textContent = a.title || seed.title || '';
+      $('.mu-meta', left).textContent = o.album ? a.sub || seed.sub || '' : [a.artist, a.sub].filter(Boolean).join(' • ') || seed.sub || '';
+      $('.mu-second', left).textContent = a.second || (a.next ? '' : `${a.tracks.length} songs`);
+      if (a.thumb) { $('.mu-cover', left).innerHTML = thumb(a.thumb); bg.style.backgroundImage = `url("${a.thumb.replace(/["\\\n]/g, '')}")`; }
+      if (o.album && a.artist) {
+        const by = $('.mu-by', left); by.hidden = false; by.innerHTML = `${a.artistThumb ? thumb(a.artistThumb) : ''}<span>${esc(a.artist)}</span>`;
+        if (a.artistId) { by.classList.add('link'); by.onclick = () => open('artist', { id: a.artistId, title: a.artist }); }
       }
-      return out;
-    });
-    return h;
-  }
-  function header(title, sub, img, round) { return el(`<div class="mu-head"><div class="mu-cover${round ? ' round' : ''}">${thumb(img)}</div><div class="mu-hx"><h1>${esc(title)}</h1><p>${esc(sub || '')}</p><div class="mu-act"></div></div></div>`); }
-  function actions(h, tracks) {
-    const a = $('.mu-act', h); a.innerHTML = `<button class="mu-pill pri">${I.play}<span>Play</span></button><button class="mu-pill">${I.shuffle}<span>Shuffle</span></button>`;
-    a.children[0].onclick = () => tracks.length && playList(tracks, 0);
-    a.children[1].onclick = () => { if (!tracks.length) return; M.shuffle = true; paintBar(); playList(tracks, Math.floor(Math.random() * tracks.length)); };
-  }
-  function trackPage(seed, load, paged) {
-    const h = document.createElement('div'); const hd = header(seed.title, seed.sub, seed.thumb); const b = document.createElement('div'); h.append(hd, b);
-    fill(b, load, (a) => {
-      $('h1', hd).textContent = a.title || seed.title || ''; $('p', hd).textContent = [a.artist, a.sub].filter(Boolean).join(' • ') || seed.sub || '';
-      if (a.thumb) $('.mu-cover', hd).innerHTML = thumb(a.thumb);
-      if (a.artistId) { $('p', hd).classList.add('link'); $('p', hd).onclick = () => open('artist', { id: a.artistId, title: a.artist }); }
-      if (paged && seed.sub) $('p', hd).textContent = seed.sub;
-      actions(hd, a.tracks); const n = reg(a.tracks);
-      const list = el(`<div class="mu-list">${a.tracks.map((t, i) => row(t, n, { index: i + 1 })).join('')}</div>`), out = [list];
-      if (paged && a.next) {   // long lists of your own come in pieces: the button reads the next piece into the same queue
+      if (a.description) { const p = $('.mu-blurb', left); p.hidden = false; p.textContent = a.description; p.onclick = () => p.classList.toggle('open'); }
+      const c = $('.mu-circles', left);
+      c.innerHTML = `<button class="mu-circle" data-c="shuffle" title="Shuffle" aria-label="Shuffle">${I.shuffle}</button><button class="mu-circle big" data-c="play" title="Play" aria-label="Play">${I.play}</button><button class="mu-circle" data-c="more" title="More" aria-label="More">${I.dots}</button>`;
+      c.onclick = (e) => {
+        const b = e.target.closest('[data-c]'); if (!b || !a.tracks.length) return;
+        if (b.dataset.c === 'play') playList(a.tracks, 0);
+        else if (b.dataset.c === 'shuffle') playList(shuffled(a.tracks), 0);
+        else menu(e, [['Play next', () => enqueue(a.tracks, true)], ['Add to queue', () => enqueue(a.tracks, false)], ['Copy link', () => copy(seed.kind === 'album' || o.album ? `https://music.youtube.com/browse/${seed.id}` : `https://music.youtube.com/playlist?list=${seed.id}`)]]);
+      };
+      const n = reg(a.tracks);
+      const one = (t, i) => (o.album ? row(t, n, { index: i + 1, art: false, line: dotted([t.cols?.[0] || t.artist, t.cols?.[1]]) }) : row(t, n));
+      const list = el(`<div class="mu-list${o.album ? ' album' : ''}">${a.tracks.map(one).join('')}</div>`), out = [list];
+      if (o.paged && a.next) {   // long lists of your own come in pieces: the button reads the next piece into the same queue
         let cursor = a.next; const more = el('<div class="mu-more"><button class="mu-pill">Show more</button></div>'), btn = $('button', more);
         btn.onclick = async () => {
           btn.disabled = true; btn.textContent = 'Loading…';
           try {
             const r = await api.muPrivate(seed.id, cursor), have = new Set(a.tracks.map((x) => x.id));
-            for (const t of r.tracks.filter((x) => !have.has(x.id))) { a.tracks.push(t); list.insertAdjacentHTML('beforeend', row(t, n, { index: a.tracks.length })); }
+            for (const t of r.tracks.filter((x) => !have.has(x.id))) { a.tracks.push(t); list.insertAdjacentHTML('beforeend', one(t, a.tracks.length - 1)); }
             cursor = r.next; if (!cursor) more.remove(); else { btn.disabled = false; btn.textContent = 'Show more'; } mark();
           } catch { btn.disabled = false; btn.textContent = 'Try again'; }
         };
         out.push(more);
       }
-      if (a.description) out.push(el(`<p class="mu-desc">${esc(a.description)}</p>`));
       return out;
     });
     return h;
   }
+  // Artist pages: a wide picture with the name and buttons over it, top songs as a table, then the shelves.
   function artistPage(seed) {
-    const h = document.createElement('div'); const hd = header(seed.title, '', seed.thumb, true); const b = document.createElement('div'); h.append(hd, b);
-    fill(b, () => api.muArtist(seed.id), (a) => {
-      $('h1', hd).textContent = a.name || seed.title || ''; $('p', hd).textContent = a.sub || ''; if (a.thumb) $('.mu-cover', hd).innerHTML = thumb(a.thumb);
-      const top = a.sections.find((s) => s.items.every((x) => x.kind === 'song'));
-      if (top) actions(hd, top.items);
-      return [...a.sections.map(shelf), a.description ? el(`<p class="mu-desc">${esc(a.description)}</p>`) : null];
+    const h = el('<div></div>'), body = el('<div></div>'); h.append(body);
+    fill(body, () => api.muArtist(seed.id), (a) => {
+      const name = a.name || seed.title || '';
+      const subbed = () => { try { return isSub(seed.id); } catch { return false; } };
+      const hero = el(`<div class="mu-hero"><div class="mu-wrap"><h1>${esc(name)}</h1><p class="mu-meta">${esc(a.listeners || '')}</p>${a.description ? `<p class="mu-blurb">${esc(a.description)}</p><button class="mu-morelink">MORE</button>` : ''}
+        <div class="mu-act"><button class="mu-pill pri wide" data-h="shuffle">${I.shuffle}<span>Shuffle</span></button><button class="mu-pill pri wide" data-h="mix">${I.mix}<span>Mix</span></button><button class="mu-pill sub" data-h="sub"></button><button class="mu-circle plain" data-h="more" title="More" aria-label="More">${I.dots}</button></div></div></div>`);
+      if (a.banner) hero.style.backgroundImage = `url("${a.banner.replace(/["\\\n]/g, '')}")`;
+      const paintSub = () => { $('[data-h=sub]', hero).textContent = `${subbed() ? 'Subscribed' : 'Subscribe'}${a.subscribers ? ' ' + a.subscribers : ''}`; };
+      paintSub();
+      const more = $('.mu-morelink', hero); if (more) more.onclick = () => { const o = $('.mu-blurb', hero).classList.toggle('open'); more.textContent = o ? 'LESS' : 'MORE'; };
+      const top = a.sections.find((s) => s.items.length && s.items.every((x) => x.kind === 'song'));
+      $('.mu-act', hero).onclick = async (e) => {
+        const b = e.target.closest('[data-h]'); if (!b) return; const k = b.dataset.h;
+        if (k === 'sub') { try { await setSub({ id: seed.id, name, avatar: a.thumb }); paintSub(); } catch (er) { say('Could not change the subscription: ' + er.message); } return; }
+        if (k === 'more') return menu(e, [['Copy link', () => copy(`https://music.youtube.com/channel/${seed.id}`)], ['Open the YouTube channel', () => { leave(); openChannel(seed.id); }]]);
+        const id = k === 'mix' ? a.mix : a.shuffle;
+        if (id) return playRadio(id);
+        if (top) playList(k === 'shuffle' ? shuffled(top.items) : top.items, 0);
+      };
+      const rest = a.sections.map((s) => {
+        if (s !== top) return shelf(s);
+        const n = reg(s.items);
+        return el(`<section class="mu-shelf"><div class="mu-shead"><div class="mu-sht"><h2>${esc(s.title || 'Top songs')}</h2></div></div><div class="mu-list table">${s.items.map((t) => row(t, n, { cols: [t.cols?.[0] || '', t.cols?.[1] || '', t.cols?.[2] || ''] })).join('')}</div></section>`);
+      });
+      return [hero, wrap(rest)];
     });
     return h;
   }
 
   // ---------- navigation ----------
-  function show(page) { pageEl.replaceChildren(page); pageEl.scrollTop = 0; markNav(); mark(); requestAnimationFrame(fitShelves); }
-  function open(kind, seed) {
-    M.stack.push({ kind, seed });
-    const make = { album: () => trackPage(seed, () => api.muAlbum(seed.id)), playlist: () => trackPage(seed, () => (seed.auth ? api.muPrivate(seed.id) : api.muPlaylist(seed.id)), seed.auth), artist: () => artistPage(seed), search: () => searchPage(seed.q) }[kind];
-    show(make()); $('#mu-back').hidden = false;
-  }
-  function tab(t) { M.tab = t; M.stack = []; $('#mu-back').hidden = true; show({ home: homePage, explore: explorePage, library: libraryPage }[t]()); }
-  function back() { M.stack.pop(); const t = M.stack[M.stack.length - 1]; if (!t) return tab(M.tab); const s = t.seed; M.stack.pop(); open(t.kind, s); }
-  const markNav = () => { for (const b of root.querySelectorAll('#mu-side button')) b.classList.toggle('on', b.dataset.tab === M.tab && !M.stack.length); };
+  function show(page) { panel(''); pageEl.replaceChildren(page); pageEl.scrollTop = 0; scrolled(); markNav(); mark(); requestAnimationFrame(fitShelves); }
+  const MAKE = {
+    album: (seed) => trackPage(seed, () => api.muAlbum(seed.id), { album: true }),
+    playlist: (seed) => trackPage(seed, () => (seed.auth ? api.muPrivate(seed.id) : api.muPlaylist(seed.id)), { paged: seed.auth }),
+    artist: (seed) => artistPage(seed), search: (seed) => searchPage(seed), browse: (seed) => browsePage(seed),
+  };
+  function open(kind, seed) { M.stack.push({ kind, seed }); $('#mu-back').hidden = false; show(MAKE[kind](seed)); }
+  function tab(t) { M.tab = t; M.stack = []; $('#mu-back').hidden = true; $('#mu-q').value = ''; show({ home: homePage, explore: explorePage, library: libraryPage }[t]()); }
+  function back() { if (M.panel) return panel(''); M.stack.pop(); const t = M.stack[M.stack.length - 1]; if (!t) return tab(M.tab); M.stack.pop(); open(t.kind, t.seed); }
+  const markNav = () => {
+    for (const b of root.querySelectorAll('#mu-side [data-tab]')) { const on = b.dataset.tab === M.tab && !M.stack.length; if (b.classList.contains('on') !== on || !b.firstElementChild) { b.classList.toggle('on', on); const k = { home: 'home', explore: 'explore', library: 'lib' }[b.dataset.tab]; b.innerHTML = `${I[on ? k + 'On' : k]}<span>${b.dataset.label}</span>`; } }
+  };
+  // the top bar is clear over the page's artwork and turns solid once you scroll
+  const scrolled = () => root.classList.toggle('scrolled', !!M.panel || pageEl.scrollTop > 8);
 
   // ---------- playing ----------
   function playList(tracks, i) { M.queue = tracks.slice(); M.idx = i; M.radio = false; start(); }
+  async function playRadio(id) {
+    try { const r = await api.muRadio(id); if (!r.items.length) return say('Nothing to play there.'); playList(r.items, 0); }
+    catch (e) { say('Could not start that: ' + e.message); }
+  }
+  // Play a whole album or playlist from its card, without opening it first.
+  async function playCollection(it, mix) {
+    try {
+      if (it.kind === 'artist') { const a = await api.muArtist(it.id); const id = mix ? a.shuffle : a.mix; if (id) return playRadio(id); const top = a.sections.find((s) => s.items.every((x) => x.kind === 'song')); return top ? playList(top.items, 0) : say('Nothing to play there.'); }
+      const r = await (it.kind === 'album' ? api.muAlbum(it.id) : it.auth ? api.muPrivate(it.id) : api.muPlaylist(it.id));
+      if (!r.tracks.length) return say('Nothing to play there.');
+      playList(r.tracks, 0);
+    } catch (e) {
+      // (radio-style playlists only open as a queue)
+      if (it.kind === 'playlist') return playRadio(it.id);
+      say('Could not play that: ' + e.message);
+    }
+  }
+  function enqueue(tracks, next) {
+    if (!M.now) return playList(tracks, 0);
+    M.queue.splice(next ? M.idx + 1 : M.queue.length, 0, ...tracks); say(next ? 'Plays next' : 'Added to the queue'); if (M.panel === 'queue') panel('queue');
+  }
+  const copy = (text) => { api.copy(text); say('Link copied'); };
   async function start() {
     const t = M.queue[M.idx]; if (!t) return;
-    M.now = t; paintBar(); mark(); const my = ++loadSeq;
+    M.now = t; M.rating = ''; paintBar(); mark(); const my = ++loadSeq;
     const rec = store.get('mu.recent', []).filter((x) => x.id !== t.id); rec.unshift({ kind: 'song', id: t.id, title: t.title, sub: t.sub, thumb: t.thumb }); store.set('mu.recent', rec.slice(0, 40));
+    paintStage();
     try {
       const s = await api.stream(t.id, 'audio', false, false, {});
       if (my !== loadSeq) return;
@@ -209,29 +333,58 @@
     } catch {}
   }
   const mark = () => { for (const r of document.querySelectorAll('#music .mu-row')) r.classList.toggle('cur', !!M.now && r.dataset.id === M.now.id); };
+  async function rate(kind) {
+    if (!M.now) return; if (!signed()) return say('Sign in to rate songs.');
+    const was = M.rating, want = was === kind ? '' : kind; M.rating = want; paintBar();
+    try { await api.rate(M.now.id, want || 'none'); } catch (er) { M.rating = was; paintBar(); say('Could not rate this song: ' + er.message); }
+  }
 
-  // ---------- player bar and side panel ----------
+  // ---------- small menus ----------
+  function menu(e, items) {
+    $('#mu-menu-pop')?.remove();
+    const m = el(`<div id="mu-menu-pop">${items.map(([l], i) => `<button data-k="${i}">${esc(l)}</button>`).join('')}</div>`);
+    root.append(m);
+    const x = Math.min(e.clientX, innerWidth - m.offsetWidth - 8), y = e.clientY + m.offsetHeight + 8 > innerHeight ? e.clientY - m.offsetHeight : e.clientY;
+    m.style.left = Math.max(8, x) + 'px'; m.style.top = Math.max(8, y) + 'px';
+    const close = (ev) => { if (ev && m.contains(ev.target)) return; m.remove(); document.removeEventListener('mousedown', close, true); };
+    m.onclick = (ev) => { ev.stopPropagation(); const b = ev.target.closest('[data-k]'); if (!b) return; close(); items[+b.dataset.k][1](); };
+    document.addEventListener('mousedown', close, true);
+  }
+  function songMenu(e, it) {
+    const items = [['Start mix', () => playList([it], 0)], ['Play next', () => enqueue([it], true)], ['Add to queue', () => enqueue([it], false)]];
+    if (it.albumId) items.push(['Go to album', () => open('album', { id: it.albumId, title: '' })]);
+    if (it.artistId) items.push(['Go to artist', () => open('artist', { id: it.artistId, title: it.artist })]);
+    items.push(['Copy link', () => copy(`https://music.youtube.com/watch?v=${it.id}`)]);
+    menu(e, items);
+  }
+
+  // ---------- player bar and now-playing page ----------
   function buildBar() {
     barEl.innerHTML = `<div id="mu-prog"><input type="range" min="0" max="1000" value="0" step="1" aria-label="Seek"></div>
       <div class="mu-bar"><div class="mu-ctl"><button data-a="prev" title="Previous">${I.prev}</button><button data-a="play" class="big" title="Play / pause">${I.play}</button><button data-a="next" title="Next">${I.next}</button><span class="mu-time">0:00 / 0:00</span></div>
-      <div class="mu-now"><div class="mu-th">${thumb('')}</div><div class="mu-tx"><b></b><span></span></div></div>
-      <div class="mu-end"><button data-a="like" title="Like">${I.like}</button><button data-a="shuffle" title="Shuffle">${I.shuffle}</button><button data-a="repeat" title="Repeat">${I.repeat}</button><span class="mu-vol">${I.vol}<input type="range" min="0" max="1" step="0.02" value="${store.get('mu.vol', 1)}" aria-label="Volume"></span><button data-a="queue" title="Up next">${I.queue}</button></div></div>`;
+      <div class="mu-mid"><div class="mu-now" data-a="page"><div class="mu-th">${thumb('')}</div><div class="mu-tx"><b></b><span></span></div></div><button data-a="dislike" title="Dislike">${I.dislike}</button><button data-a="like" title="Like">${I.like}</button><button data-a="more" title="More">${I.dots}</button></div>
+      <div class="mu-end"><span class="mu-vol"><input type="range" min="0" max="1" step="0.02" value="${store.get('mu.vol', 1)}" aria-label="Volume"><button data-a="mute" title="Mute">${I.vol}</button></span><button data-a="repeat" title="Repeat">${I.repeat}</button><button data-a="shuffle" title="Shuffle">${I.shuffle}</button><button data-a="page" title="Open player" class="mu-chev">${I.up}</button></div></div>`;
     barEl.onclick = (e) => {
-      const a = e.target.closest('[data-a]'); if (!a) return;
-      ({ prev, next: () => next(false), play: toggle, shuffle: () => { M.shuffle = !M.shuffle; paintBar(); }, repeat: () => { M.repeat = { off: 'all', all: 'one', one: 'off' }[M.repeat]; paintBar(); }, queue: () => panel(M.panel === 'queue' ? '' : 'queue'),
-        like: async () => { if (!M.now) return; if (!signed()) return say('Sign in to like songs.'); try { M.liked = !M.liked; await api.rate(M.now.id, M.liked ? 'like' : 'none'); paintBar(); } catch (er) { M.liked = !M.liked; say('Could not like this: ' + er.message); } } }[a.dataset.a] || (() => {}))();
+      const a = e.target.closest('[data-a]'); if (!a) { if (e.target.closest('.mu-bar') && !e.target.closest('input')) panel(M.panel ? '' : 'queue'); return; }
+      ({ prev, next: () => next(false), play: toggle, page: () => panel(M.panel ? '' : 'queue'), like: () => rate('like'), dislike: () => rate('dislike'), more: () => M.now && songMenu(e, M.now),
+        mute: () => { audio.muted = !audio.muted; paintBar(); },
+        shuffle: () => { M.shuffle = !M.shuffle; paintBar(); }, repeat: () => { M.repeat = { off: 'all', all: 'one', one: 'off' }[M.repeat]; paintBar(); } }[a.dataset.a] || (() => {}))();
     };
     const seek = $('#mu-prog input', barEl);
     seek.oninput = () => { if (isFinite(audio.duration)) audio.currentTime = (seek.value / 1000) * audio.duration; };
-    $('.mu-vol input', barEl).oninput = (e) => { audio.volume = +e.target.value; store.set('mu.vol', +e.target.value); };
+    $('.mu-vol input', barEl).oninput = (e) => { audio.volume = +e.target.value; audio.muted = false; store.set('mu.vol', +e.target.value); paintBar(); };
     audio.volume = store.get('mu.vol', 1);
   }
   function paintBar() {
     const t = M.now, b = barEl; b.hidden = !t; root.classList.toggle('has-bar', !!t); if (!t) return;
-    $('.mu-now b', b).textContent = t.title; $('.mu-now span', b).textContent = t.sub || t.artist || ''; $('.mu-now .mu-th', b).innerHTML = thumb(t.thumb);
+    $('.mu-now b', b).textContent = t.title; $('.mu-now span', b).textContent = [t.artist || t.sub, t.album?.name].filter(Boolean).join(' • ');
+    const th = $('.mu-now .mu-th', b); if (th.dataset.src !== t.thumb) { th.dataset.src = t.thumb; th.innerHTML = thumb(t.thumb); }
     $('[data-a=play]', b).innerHTML = audio.paused ? I.play : I.pause;
-    $('[data-a=shuffle]', b).classList.toggle('on', M.shuffle); $('[data-a=repeat]', b).classList.toggle('on', M.repeat !== 'off'); $('[data-a=repeat]', b).title = 'Repeat: ' + M.repeat;
-    $('[data-a=like]', b).classList.toggle('on', !!M.liked); $('[data-a=queue]', b).classList.toggle('on', !!M.panel);
+    $('[data-a=mute]', b).innerHTML = audio.muted || !audio.volume ? I.mute : I.vol;
+    $('[data-a=shuffle]', b).classList.toggle('on', M.shuffle);
+    const rep = $('[data-a=repeat]', b); rep.classList.toggle('on', M.repeat !== 'off'); rep.title = 'Repeat: ' + M.repeat; rep.innerHTML = M.repeat === 'one' ? I.one : I.repeat;
+    $('[data-a=like]', b).classList.toggle('on', M.rating === 'like'); $('[data-a=dislike]', b).classList.toggle('on', M.rating === 'dislike');
+    $('.mu-chev', b).innerHTML = M.panel ? I.down : I.up;
   }
   function tick() {
     if (!barEl || !M.now) return; const d = audio.duration, c = audio.currentTime || 0;
@@ -242,30 +395,74 @@
   audio.addEventListener('error', () => { if (M.now && audio.src) { /* a dead stream: ask again once */ if (!audio._retried) { audio._retried = true; const at = audio.currentTime; start().then(() => { audio.currentTime = at; }); } } });
   audio.addEventListener('playing', () => { audio._retried = false; });
 
+  // The big artwork on the left of the now-playing page.
+  function paintStage() {
+    const s = panelEl && $('.mu-stage', panelEl); if (!s || !M.now) return;
+    if (s.dataset.id !== M.now.id) { s.dataset.id = M.now.id; s.innerHTML = thumb(M.now.thumb); }
+  }
   async function panel(kind) {
-    M.panel = kind; panelEl.hidden = !kind; root.classList.toggle('has-panel', !!kind); paintBar(); if (!kind) return;
-    panelEl.innerHTML = `<div class="mu-tabs"><button data-p="queue"${kind === 'queue' ? ' class="on"' : ''}>UP NEXT</button><button data-p="lyrics"${kind === 'lyrics' ? ' class="on"' : ''}>LYRICS</button><button data-x title="Close">✕</button></div><div class="mu-pbody"></div>`;
-    panelEl.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.x != null) panel(''); else if (b.dataset.p) panel(b.dataset.p); };
-    const body = $('.mu-pbody', panelEl);
-    if (kind === 'queue') { const n = reg(M.queue); body.innerHTML = M.queue.slice(Math.max(0, M.idx)).map((t) => row(t, n)).join('') || '<p class="mu-desc">Nothing queued.</p>'; body.querySelectorAll('.mu-row').forEach((r, i) => { r.dataset.q = Math.max(0, M.idx) + i; }); mark(); }
-    else if (M.now) { body.innerHTML = '<div class="mu-skel"></div>'; const id = M.now.id; try { const l = await api.muLyrics(id); if (M.now && M.now.id === id && M.panel === 'lyrics') body.innerHTML = l.text ? `<pre class="mu-lyr">${esc(l.text)}</pre><p class="mu-ss">${esc(l.source)}</p>` : '<p class="mu-desc">No lyrics for this song.</p>'; } catch { body.innerHTML = '<p class="mu-desc">Could not load lyrics.</p>'; } }
+    M.panel = kind; panelEl.hidden = !kind; root.classList.toggle('has-panel', !!kind); paintBar(); scrolled(); if (!kind) return;
+    if (!M.now) { M.panel = ''; panelEl.hidden = true; root.classList.remove('has-panel'); return; }
+    if (!$('.mu-stage', panelEl)) {
+      panelEl.innerHTML = `<div class="mu-stage"></div><div class="mu-pside"><div class="mu-tabs"><button data-p="queue">UP NEXT</button><button data-p="lyrics">LYRICS</button><button data-p="related">RELATED</button></div><div class="mu-pbody"></div></div>`;
+      $('.mu-tabs', panelEl).onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) panel(b.dataset.p); };
+    }
+    paintStage();
+    for (const b of panelEl.querySelectorAll('[data-p]')) b.classList.toggle('on', b.dataset.p === kind);
+    const body = $('.mu-pbody', panelEl), id = M.now.id, stale = () => !M.now || M.now.id !== id || M.panel !== kind;
+    body.dataset.kind = kind;
+    if (kind === 'queue') {
+      const n = reg(M.queue), from = Math.max(0, M.idx);
+      body.innerHTML = M.queue.slice(from).map((t) => row(t, n, { line: t.artist || t.sub })).join('') || '<p class="mu-desc">Nothing queued.</p>';
+      body.querySelectorAll('.mu-row').forEach((r, i) => { r.dataset.q = from + i; }); mark(); return;
+    }
+    body.innerHTML = '<div class="mu-skel"></div>';
+    try {
+      if (kind === 'lyrics') { const l = await api.muLyrics(id); if (!stale()) body.innerHTML = l.text ? `<pre class="mu-lyr">${esc(l.text)}</pre><p class="mu-ss">${esc(l.source)}</p>` : '<p class="mu-desc">No lyrics for this song.</p>'; }
+      else { const r = await api.muRelated(id); if (stale()) return; body.replaceChildren(...r.sections.map(shelf).filter(Boolean)); if (!r.sections.length) body.innerHTML = '<p class="mu-desc">Nothing related to this song.</p>'; body.querySelectorAll('.mu-shelf').forEach(paintArrows); }
+    } catch { if (!stale()) body.innerHTML = `<p class="mu-desc">Could not load ${kind === 'lyrics' ? 'lyrics' : 'related songs'}.</p>`; }
   }
 
   // ---------- clicks ----------
   function clicks(e) {
+    const nav = e.target.closest('[data-nav]');
+    if (nav) { const n = JSON.parse(nav.dataset.nav); return open('browse', n); }
     const rowEl = e.target.closest('.mu-row');
     if (rowEl) {
-      if (rowEl.dataset.q != null) { M.idx = +rowEl.dataset.q; return start(); }
       const it = dataOf(rowEl);
+      if (e.target.closest('[data-menu]')) return it.kind === 'song' ? songMenu(e, it) : menu(e, [['Open', () => open(it.kind, it)], ['Play', () => playCollection(it)]]);
+      if (rowEl.dataset.q != null) { M.idx = +rowEl.dataset.q; return start(); }
       if (it.kind === 'artist') return open('artist', it);
       if (it.kind === 'album' || it.kind === 'playlist') return open(it.kind, it);
       const list = lists.get(+rowEl.dataset.n) || []; const i = list.findIndex((x) => x.id === it.id);
       return playList(list.length ? list : [it], Math.max(0, i));
     }
+    const main = e.target.closest('.mu-tc-main');
+    if (main && !e.target.closest('.mu-act')) { const it = dataOf(main); return it.kind === 'song' ? playList([it], 0) : open(it.kind, it); }
     const c = e.target.closest('.mu-card'); if (!c) return; const it = dataOf(c);
     if (it.kind === 'song') return playList([it], 0);
+    if (e.target.closest('[data-play]')) return playCollection(it);
     if (it.kind === 'artist') return open('artist', it);
     open(it.kind === 'album' ? 'album' : 'playlist', it);
+  }
+
+  // ---------- sidebar: your playlists, or a nudge to sign in ----------
+  let plsFor = null;
+  async function sidebarLists() {
+    const box = $('#mu-plists', root), who = signed();
+    if (plsFor === who) return; plsFor = who;
+    if (!who) {
+      box.innerHTML = '<button class="mu-signin">Sign in</button><p>Sign in to see your playlists and liked songs.</p>';
+      $('.mu-signin', box).onclick = (e) => { e.stopPropagation(); $('#acct-btn')?.click(); };
+      return;
+    }
+    box.innerHTML = '';
+    try {
+      const lib = await api.muLibrary();
+      const all = [lib.liked || { kind: 'playlist', id: 'LM', auth: true, title: 'Liked music', sub: 'Auto playlist' }, ...lib.playlists];
+      box.innerHTML = all.slice(0, 40).map((p) => `<button class="mu-pl" data-i="${pack(p)}"><b>${esc(p.title)}</b><span>${esc(p.sub || 'Playlist')}</span></button>`).join('');
+      box.onclick = (e) => { const b = e.target.closest('.mu-pl'); if (b) open('playlist', dataOf(b)); };
+    } catch { plsFor = null; }
   }
 
   // ---------- on and off ----------
@@ -273,34 +470,46 @@
     if (M.on) return; M.on = true;
     try { const v = $('#video'); if (v && !v.paused) v.pause(); } catch {}
     document.body.classList.add('music-on'); root.hidden = false; store.set('mu.on', true);
+    sidebarLists();
     if (!pageEl.firstChild) tab(M.tab); paintBar();
   }
   function leave() {
-    if (!M.on) return; M.on = false; audio.pause(); audio.removeAttribute('src'); audio.load(); M.now = null; M.queue = []; M.idx = -1; loadSeq++; panel('');
+    if (!M.on) return; M.on = false; audio.pause(); audio.removeAttribute('src'); audio.load(); M.now = null; M.queue = []; M.idx = -1; loadSeq++; panel(''); $('#mu-menu-pop')?.remove();
     barEl.hidden = true; root.classList.remove('has-bar'); document.body.classList.remove('music-on'); root.hidden = true; store.set('mu.on', false);
     try { navigator.mediaSession.metadata = null; } catch {}
   }
   const toggleMode = () => (M.on ? leave() : enter());
 
   function init() {
+    const side = [['home', 'Home'], ['explore', 'Explore'], ['library', 'Library']].map(([k, l]) => `<button data-tab="${k}" data-label="${l}"></button>`).join('');
     root = el(`<div id="music" hidden>
-      <header id="mu-top"><button id="mu-back" class="mu-ib" title="Back" hidden>‹</button><div class="mu-logo">${I.note}<span>Music</span></div>
-        <div class="mu-search">${I.search}<input id="mu-q" placeholder="Search songs, albums, artists" autocomplete="off" spellcheck="false"></div><span class="grow"></span>
-        <button id="mu-off" class="mu-pill" title="Back to YouTube">${I.video}<span>Video</span></button></header>
-      <div id="mu-body"><nav id="mu-side"><button data-tab="home" class="on">${I.home}<span>Home</span></button><button data-tab="explore">${I.explore}<span>Explore</span></button><button data-tab="library">${I.lib}<span>Library</span></button></nav>
-        <main id="mu-page"></main><aside id="mu-panel" hidden></aside></div><footer id="mu-player" hidden></footer></div>`);
+      <div id="mu-body">
+        <aside id="mu-left"><div class="mu-brand"><button id="mu-menu" class="mu-ib" title="Menu" aria-label="Menu">${I.menu}</button><div class="mu-logo">${I.note}<span>Music</span></div></div>
+          <nav id="mu-side">${side}<div id="mu-plists"></div></nav></aside>
+        <div id="mu-main">
+          <header id="mu-top"><button id="mu-back" class="mu-ib" title="Back" aria-label="Back" hidden>${I.left}</button>
+            <div class="mu-search">${I.search}<input id="mu-q" placeholder="Search songs, albums, artists, podcasts" autocomplete="off" spellcheck="false"></div><span class="grow"></span>
+            <button id="mu-off" class="mu-pill" title="Back to YouTube">${I.video}<span>Video</span></button></header>
+          <main id="mu-page"></main><section id="mu-panel" hidden></section>
+        </div>
+      </div><footer id="mu-player" hidden></footer></div>`);
     document.body.append(root);
     pageEl = $('#mu-page', root); barEl = $('#mu-player', root); panelEl = $('#mu-panel', root);
-    buildBar(); root.addEventListener('click', clicks);
+    buildBar(); markNav(); $('#mu-main', root).addEventListener('click', clicks);
     new ResizeObserver(() => fitShelves()).observe(pageEl);
-    $('#mu-side', root).onclick = (e) => { const b = e.target.closest('button'); if (b) tab(b.dataset.tab); };
+    pageEl.addEventListener('scroll', scrolled, { passive: true });
+    // the sidebar narrows by itself in a small window; the menu button chooses in a large one
+    const narrow = matchMedia('(max-width: 935px)'), paintMini = () => root.classList.toggle('mini', narrow.matches || store.get('mu.mini', false));
+    narrow.addEventListener('change', paintMini); paintMini();
+    $('#mu-menu', root).onclick = () => { const on = root.classList.toggle('mini'); if (!narrow.matches) store.set('mu.mini', on); };
+    $('#mu-side', root).addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
     $('#mu-off', root).onclick = leave; $('#mu-back', root).onclick = back;
     $('#mu-q', root).addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.value.trim()) open('search', { q: e.target.value.trim() }); });
     document.addEventListener('keydown', (e) => {
       if (!M.on) return; const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || '')) && e.target.type !== 'range';
       if (e.key === ' ' && !typing) { e.preventDefault(); toggle(); }
       else if (e.key === 'ArrowRight' && e.altKey) next(false); else if (e.key === 'ArrowLeft' && e.altKey) prev();
-      else if (e.key === 'Escape' && M.stack.length && !typing) back();
+      else if (e.key === 'Escape' && !typing) { if ($('#mu-menu-pop')) $('#mu-menu-pop').remove(); else if (M.panel) panel(''); else if (M.stack.length) back(); }
     }, true);
     const btn = el(`<button id="music-btn" title="Music mode" aria-label="Music mode">${I.note}</button>`);
     btn.onclick = toggleMode; const top = $('#top'); top.insertBefore(btn, $('#perf-chip') || $('#bell-btn'));

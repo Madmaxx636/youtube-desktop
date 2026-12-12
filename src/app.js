@@ -90,8 +90,8 @@ function applyLayout() {
   root.setProperty('--card-min', (settings.gridSize || 300) + 'px');
   const [gy, gx, pad] = { compact: ['14px', '10px', '10px 16px'], comfortable: ['24px', '16px', '16px 24px'], spacious: ['34px', '22px', '20px 32px'] }[settings.density] || ['24px', '16px', '16px 24px'];
   root.setProperty('--gy', gy); root.setProperty('--gx', gx); root.setProperty('--pad', pad);
-  document.body.classList.toggle('collapsed', settings.sidebarDefault === false);
-  for (const a of document.querySelectorAll('#side a')) a.hidden = settings['nav_' + a.dataset.nav] === false;
+  paintSide();
+  for (const a of document.querySelectorAll('#side a[data-nav]')) a.hidden = settings['nav_' + a.dataset.nav] === false;
   const w = $('#watch');
   w.classList.toggle('theater', !!settings.theater);
   w.classList.toggle('rel-below', settings.watchRelated === 'below');
@@ -122,7 +122,14 @@ function applySettings() { if (!!settings.devVerbose !== lastVerbose) { lastVerb
 }
 // The main process stores only what you changed, so always layer the defaults underneath.
 async function save(p) { settings = { ...D, ...(await api.setSettings(p)) }; applySettings(); }
-$('#menu-btn').onclick = () => (document.body.classList.contains('side-auto') ? document.body.classList.toggle('side-peek') : save({ sidebarDefault: settings.sidebarDefault === false }));
+const narrowWin = matchMedia('(max-width: 1000px)');
+function paintSide() {
+  document.body.classList.toggle('narrow', narrowWin.matches);
+  document.body.classList.toggle('collapsed', narrowWin.matches || settings.sidebarDefault === false);
+  if (!narrowWin.matches && !document.body.classList.contains('side-auto')) document.body.classList.remove('side-peek');
+}
+narrowWin.addEventListener('change', paintSide);
+$('#menu-btn').onclick = () => (document.body.classList.contains('side-auto') || narrowWin.matches ? document.body.classList.toggle('side-peek') : save({ sidebarDefault: settings.sidebarDefault === false }));
 
 // Google Takeout subscriptions.csv: "Channel Id,Channel Url,Channel Title"
 function parseCsv(text) {
@@ -561,7 +568,7 @@ function card(v, opts = {}) {
   const el = document.createElement('div');
   el.className = 'card' + (isWatched(v.id) && opts.dim ? ' watched' : '');
   el.innerHTML = `<div class="th${prog > 1 ? ' hasbar' : ''}"><img loading="lazy" decoding="async" src="${esc(v.thumb)}">${v.duration ? `<span class="dur">${esc(v.duration)}</span>` : ''}${prog > 1 ? `<div class="bar" style="width:${Math.min(100, prog)}%"></div>` : ''}${isWatched(v.id) && opts.dim ? '<span class="wbadge">Watched</span>' : ''}</div>
-    <div class="ci"><h3>${esc(v.title)}</h3><div class="meta">${v.channelId ? `<a data-ch="${esc(v.channelId)}">${esc(v.channel)}</a>` : esc(v.channel)}<br>${esc([v.views, v.published].filter(Boolean).join(' • '))}</div></div>`;
+    <div class="ci">${opts.avatar ? `<img class="cardav" loading="lazy" decoding="async" alt="" ${v.channelThumb ? `src="${esc(v.channelThumb)}"` : ''} ${v.channelId ? `data-ch="${esc(v.channelId)}"` : ''}>` : ''}<h3>${esc(v.title)}</h3><div class="meta">${v.channelId ? `<a data-ch="${esc(v.channelId)}">${esc(v.channel)}</a>` : esc(v.channel)}${v.verified ? `<span class="vf" title="Verified">${ic('check')}</span>` : ''}<br>${esc([v.views, v.published].filter(Boolean).join(' • '))}</div></div>`;
   if (opts.actions) {
     const w = isWatched(v.id), qa = document.createElement('div'); qa.className = 'qa';
     qa.innerHTML = `<button data-q="later" title="Watch later">${ic('clock')}</button><button data-q="watched" title="${w ? 'Mark unwatched' : 'Mark watched'}">${ic(w ? 'undo' : 'check')}</button>`;
@@ -606,17 +613,41 @@ function showMain() { hideEndScreen(); grid.classList.remove('listmode'); applyB
 async function guarded(label, fn) { setStatus(`Loading ${label}…`); try { await fn(); setStatus(''); } catch (e) { setStatus('Error: ' + e.message); } }
 
 // ---------- views ----------
-async function goHome() { navPush('home', {}); view = 'home'; document.querySelectorAll('#side a').forEach((x) => x.classList.toggle('active', x.dataset.nav === 'home')); showMain(); grid.innerHTML = ''; await guarded('home', async () => {
-  // Seed the feed from recently watched channels when we have history.
-  const seeds = [...new Set(lsGet('history', []).slice(0, 6).map((v) => v.channel).filter(Boolean))];
-  // Show what was there last time at once, then swap in the fresh list when it arrives (only if it is different, so the page does not jump).
-  const old = lsGet('homeCache', null), oldIds = (old?.videos || []).map((v) => v.id).join();
-  if (old?.videos?.length) { renderVideos(old.videos); setStatus('Refreshing…'); }
-  const fresh = await api.home(seeds);
-  if (view !== 'home') return;
-  if (fresh.map((v) => v.id).join() !== oldIds) { grid.innerHTML = ''; renderVideos(fresh); }
-  lsSet('homeCache', { videos: fresh.slice(0, 40) });
-}); }
+// The chips above Home, as on youtube.com: each one is a search for that topic.
+const HOME_CHIPS = [
+  { key: '', label: 'All' }, { key: 'music', label: 'Music', q: 'new music' }, { key: 'gaming', label: 'Gaming', q: 'gaming' }, { key: 'live', label: 'Live', q: 'live', f: { features: ['live'] } },
+  { key: 'news', label: 'News', q: 'news today' }, { key: 'sports', label: 'Sports', q: 'sports highlights' }, { key: 'podcasts', label: 'Podcasts', q: 'podcast' },
+  { key: 'cooking', label: 'Cooking', q: 'cooking' }, { key: 'tech', label: 'Technology', q: 'technology' }, { key: 'comedy', label: 'Comedy', q: 'comedy' },
+];
+let homeTopic = '';
+function chipBar(box, chips, isOn, pick) {
+  const bar = document.createElement('div'); bar.className = 'chips';
+  chips.forEach((c) => { const b = document.createElement('button'); b.textContent = c.label; b.className = isOn(c) ? 'on' : ''; b.onclick = () => pick(c); bar.appendChild(b); });
+  box.appendChild(bar);
+}
+async function goHome(topic) {
+  navPush('home', {}); view = 'home'; homeTopic = topic?.key || '';
+  document.querySelectorAll('#side a').forEach((x) => x.classList.toggle('active', homeTopic ? x.dataset.x === homeTopic : x.dataset.nav === 'home'));
+  showMain(); grid.innerHTML = '';
+  const bar = $('#filters'); bar.hidden = false; bar.innerHTML = '';
+  chipBar(bar, HOME_CHIPS, (c) => c.key === homeTopic, (c) => goHome(c));
+  const mine = homeTopic, gone = () => view !== 'home' || homeTopic !== mine;
+  if (mine) return guarded(topic.label, async () => {
+    const r = await memoCall('t:' + mine, () => api.search(topic.q, topic.f || { type: 'video' }));
+    if (!gone()) renderVideos(r.videos, grid, { avatar: true });
+  });
+  await guarded('home', async () => {
+    // Seed the feed from recently watched channels when we have history.
+    const seeds = [...new Set(lsGet('history', []).slice(0, 6).map((v) => v.channel).filter(Boolean))];
+    // Show what was there last time at once, then swap in the fresh list when it arrives (only if it is different, so the page does not jump).
+    const old = lsGet('homeCache', null), oldIds = (old?.videos || []).map((v) => v.id).join();
+    if (old?.videos?.length) { renderVideos(old.videos, grid, { avatar: true }); setStatus('Refreshing…'); }
+    const fresh = await api.home(seeds);
+    if (gone()) return;
+    if (fresh.map((v) => v.id).join() !== oldIds) { grid.innerHTML = ''; renderVideos(fresh, grid, { avatar: true }); }
+    lsSet('homeCache', { videos: fresh.slice(0, 40) });
+  });
+}
 // Results of searches, playlists and channel headers are remembered for a few minutes, so going back to one is instant.
 const memoStore = new Map();
 async function memoCall(key, fn, ttl = 5 * 60 * 1000) {
@@ -627,20 +658,42 @@ async function memoCall(key, fn, ttl = 5 * 60 * 1000) {
   return v;
 }
 let searchFilters = {}, lastQuery = '';
-const FILTERS = [
-  ['type', 'Type', [['', 'Any'], ['video', 'Video'], ['playlist', 'Playlist'], ['channel', 'Channel']]],
-  ['upload_date', 'Uploaded', [['', 'Any time'], ['hour', 'Last hour'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']]],
-  ['duration', 'Duration', [['', 'Any'], ['short', 'Under 4 min'], ['medium', '4–20 min'], ['long', 'Over 20 min']]],
-  ['sort_by', 'Sort by', [['', 'Relevance'], ['upload_date', 'Upload date'], ['view_count', 'View count'], ['rating', 'Rating']]],
+const FILTERS = [ // (the values are the ones youtubei.js understands: anything else is silently ignored)
+  ['type', 'Type', [['', 'Any'], ['video', 'Video'], ['shorts', 'Shorts'], ['channel', 'Channel'], ['playlist', 'Playlist'], ['movie', 'Movie']]],
+  ['upload_date', 'Uploaded', [['', 'Any time'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']]],
+  ['duration', 'Duration', [['', 'Any'], ['under_three_mins', 'Under 3 min'], ['three_to_twenty_mins', '3–20 min'], ['over_twenty_mins', 'Over 20 min']]],
+  ['prioritize', 'Sort by', [['', 'Relevance'], ['popularity', 'Popularity']]],
+];
+const SEARCH_CHIPS = [
+  { label: 'All', f: {} }, { label: 'Videos', f: { type: 'video' } }, { label: 'Unwatched', f: { unwatched: true } },
+  { label: 'Recently uploaded', f: { upload_date: 'week' } }, { label: 'Live', f: { features: ['live'] } }, { label: 'Channels', f: { type: 'channel' } }, { label: 'Playlists', f: { type: 'playlist' } },
 ];
 function renderFilters() {
-  const f = $('#filters'); f.hidden = false;
-  f.innerHTML = FILTERS.map(([k, l, opts]) => `<label>${l} <select data-f="${k}">${opts.map(([v, t]) => `<option value="${v}" ${searchFilters[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`).join('');
+  const f = $('#filters'); f.hidden = false; f.innerHTML = '';
+  const same = (c) => JSON.stringify(c.f) === JSON.stringify(searchFilters);
+  chipBar(f, SEARCH_CHIPS, same, (c) => { searchFilters = structuredClone(c.f); doSearch(lastQuery, true); });
+  f.insertAdjacentHTML('beforeend', '<span class="sp"></span>');
+  const open = document.createElement('button'); open.className = 'fbtn'; open.id = 'f-open';
+  open.innerHTML = `Filters${ic('sliders')}`; open.onclick = showFilterPanel; f.appendChild(open);
   const vt = document.createElement('div'); vt.className = 'vtoggle';
   vt.innerHTML = `<button data-v="list" title="List view" class="${(settings.searchView || 'list') === 'list' ? 'on' : ''}">${ic('rows')}</button><button data-v="grid" title="Grid view" class="${settings.searchView === 'grid' ? 'on' : ''}">${ic('grid')}</button>`;
   vt.onclick = async (e) => { const b = e.target.closest('[data-v]'); if (!b) return; await save({ searchView: b.dataset.v }); renderFilters(); renderSearchResults(); };
-  f.insertAdjacentHTML('beforeend', '<span class="sp"></span>'); f.appendChild(vt);
-  f.querySelectorAll('select').forEach((el) => (el.onchange = () => { searchFilters[el.dataset.f] = el.value; if (!el.value) delete searchFilters[el.dataset.f]; doSearch(lastQuery, true); }));
+  f.appendChild(vt);
+}
+function showFilterPanel() {
+  $('#fmodal')?.remove();
+  const ov = document.createElement('div'); ov.id = 'fmodal'; ov.className = 'overlay';
+  ov.innerHTML = `<div class="panel wide"><header class="s-head"><h2>Search filters</h2><button class="dclose" title="Close">${ic('x')}</button></header><div class="fcols">${FILTERS.map(([k, l, opts]) =>
+    `<div><h4>${l}</h4>${opts.map(([v, t]) => `<button data-f="${k}" data-v="${v}" class="${(searchFilters[k] || '') === v ? 'on' : ''}">${t}</button>`).join('')}</div>`).join('')}</div></div>`;
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.addEventListener('mousedown', (e) => { if (e.target === ov) close(); });
+  ov.querySelector('.dclose').onclick = close;
+  ov.querySelector('.fcols').onclick = (e) => {
+    const b = e.target.closest('[data-f]'); if (!b) return;
+    if (b.dataset.v) searchFilters[b.dataset.f] = b.dataset.v; else delete searchFilters[b.dataset.f];
+    close(); doSearch(lastQuery, true);
+  };
 }
 // Pasting a YouTube link into the search box opens it directly.
 function parseYtLink(q) {
@@ -664,7 +717,7 @@ async function doSearch(q, keepFilters) {
   const link = parseYtLink(q.trim()); if (link) { $('#suggest').hidden = true; return link(); }
   if (!keepFilters) searchFilters = {};
   lastQuery = q; navPush('search', { q, filters: { ...searchFilters } }); pushSearchHistory(q); view = 'search'; showMain(); grid.innerHTML = ''; $('#suggest').hidden = true; renderFilters();
-  await guarded('results', async () => { lastResults = await memoCall('s:' + q + JSON.stringify(searchFilters), () => api.search(q, searchFilters)); renderSearchResults(); });
+  await guarded('results', async () => { const { unwatched, ...f } = searchFilters; lastResults = await memoCall('s:' + q + JSON.stringify(f), () => api.search(q, f)); renderSearchResults(); });
 }
 // A video as a row with its details (search results, history): channel, views, date, description snippet, badges.
 function videoRow(v, queueList) {
@@ -703,7 +756,8 @@ function renderSearchResults() {
     d.onclick = () => openChannel(c.id); grid.appendChild(d);
   }
   for (const p of r.playlists || []) grid.appendChild(list ? playlistListRow(p) : playlistCard(p));
-  if (list) renderRows(settings.hideShorts ? r.videos.filter((v) => !v.isShort) : r.videos, grid); else renderVideos(r.videos);
+  const vids = searchFilters.unwatched ? r.videos.filter((v) => !isWatched(v.id)) : r.videos;
+  if (list) renderRows(settings.hideShorts ? vids.filter((v) => !v.isShort) : vids, grid); else renderVideos(vids, grid, { avatar: true });
 }
 function playlistCard(p) {
   const el = document.createElement('div'); el.className = 'card';
@@ -917,6 +971,7 @@ function avPump() {
   }
 }
 const AV_SPOTS = [ // [where it is, which channel, the picture inside it]
+  ['.card .cardav', (e) => e.dataset.ch, (e) => e],
   ['.vrow .chan', (e) => e.querySelector('[data-ch]')?.dataset.ch, (e) => e.querySelector('img') || e.insertAdjacentElement('afterbegin', Object.assign(document.createElement('img'), { loading: 'lazy' }))],
   ['.sbc[data-c]', (e) => e.dataset.c, (e) => e.querySelector('img')],
   ['.ss[data-c]', (e) => e.dataset.c, (e) => e.querySelector('img')],
@@ -943,7 +998,7 @@ new MutationObserver((muts) => {
 }).observe(document.body, { childList: true, subtree: true });
 document.addEventListener('error', (e) => { // a picture whose address went stale: ask for a fresh one
   const img = e.target; if (!(img instanceof HTMLImageElement) || !img.getAttribute('src')) return;
-  if (img.closest('.chan, .sbc, .ss, .sg-head, .mrow') || img.id === 'w-avatar') { img.removeAttribute('src'); delete img.dataset.avTried; clearTimeout(avT); avT = setTimeout(() => avFill(document.body), 150); }
+  if (img.closest('.cardav, .chan, .sbc, .ss, .sg-head, .mrow') || img.id === 'w-avatar') { img.removeAttribute('src'); delete img.dataset.avTried; clearTimeout(avT); avT = setTimeout(() => avFill(document.body), 150); }
 }, true);
 
 // ---------- channel pages (header, banner, tabs, shelves, sorting, endless paging) ----------
@@ -1004,6 +1059,9 @@ function renderChanTab(body, tab, r, req) {
       for (const c of sh.channels) row.appendChild(channelCard(c));
       sec.querySelector('.l').onclick = () => row.scrollBy({ left: -row.clientWidth * 0.8, behavior: 'smooth' });
       sec.querySelector('.r').onclick = () => row.scrollBy({ left: row.clientWidth * 0.8, behavior: 'smooth' });
+      // an arrow only shows while there is something that way
+      const arrows = () => { sec.querySelector('.l').hidden = row.scrollLeft < 4; sec.querySelector('.r').hidden = row.scrollLeft + row.clientWidth > row.scrollWidth - 4; };
+      row.addEventListener('scroll', arrows, { passive: true }); new ResizeObserver(arrows).observe(row);
       body.appendChild(sec);
     }
     return;
@@ -1065,9 +1123,15 @@ function showDownloads() {
   if (!d.length) setStatus('No downloads yet. Use the ⬇ buttons under a video.');
   for (const x of d) { const e = document.createElement('div'); e.className = 'dlrow'; e.dataset.key = x.key; paintDl(e, x); grid.appendChild(e); }
 }
-document.querySelectorAll('#side a').forEach((a) => (a.onclick = () => {
+document.querySelectorAll('#side a[data-nav]').forEach((a) => (a.onclick = () => {
   document.querySelectorAll('#side a').forEach((x) => x.classList.toggle('active', x === a));
   ({ home: goHome, subs: () => showSubs(), history: showHistory, playlists: showPlaylists, watchlater: () => showList('watchlater', 'Watch later'), downloads: showDownloads })[a.dataset.nav]();
+}));
+document.querySelectorAll('#side a[data-x]').forEach((a) => (a.onclick = () => {
+  const x = a.dataset.x;
+  if (x === 'music') return window.musicMode.enter();
+  if (x === 'settings') return $('#settings-btn').click();
+  goHome(HOME_CHIPS.find((c) => c.key === x));
 }));
 // The YouTube logo goes to the page chosen in Settings, General (Home by default).
 $('#logo').onclick = () => {
@@ -1702,7 +1766,7 @@ async function openVideo(v, opts = {}) {
   $('#w-stats').textContent = [v.views, v.published].filter(Boolean).join(' • ');
   $('#w-desc-text').textContent = ''; $('#c-list').innerHTML = ''; $('#c-more').innerHTML = ''; $('#c-note').innerHTML = ''; $('#c-find').value = ''; $('#c-title').textContent = 'Comments';
   commentSort = settings.commentsSortDefault || 'TOP_COMMENTS'; $('#c-sort').value = commentSort; cState = { id: v.id, more: null, hidden: 0, total: '', shown: 0, showHidden: false, force: false }; renderComposer(); $('#related').innerHTML = ''; renderUpNext(); chapters = []; $('#w-chapters').hidden = true;
-  $('#w-desc').classList.toggle('collapsed', !settings.descExpanded); $('#desc-toggle').textContent = settings.descExpanded ? 'Show less' : 'Show more'; $('#desc-toggle').hidden = true;
+  $('#w-desc').classList.toggle('collapsed', !settings.descExpanded); $('#desc-toggle').textContent = settings.descExpanded ? 'Show less' : '...more'; $('#desc-toggle').hidden = true;
   speed = settings.rememberSpeed && settings.speed ? settings.speed : parseFloat(settings.defaultSpeed) || 1;
   noHist = !!opts.noHistory; reconnects.skip = []; clearTimeout(reconnects.timer);
   if (!settings.pauseHistory && !noHist) pushList('history', v); // marked watched later, once you have really watched most of it (see saveProgress)
@@ -1747,7 +1811,7 @@ async function openVideo(v, opts = {}) {
 }
 $('#desc-toggle').onclick = () => {
   const d = $('#w-desc'), open = d.classList.toggle('collapsed') === false;
-  $('#desc-toggle').textContent = open ? 'Show less' : 'Show more';
+  $('#desc-toggle').textContent = open ? 'Show less' : '...more';
 };
 // ---------- comments: where they live ----------
 // 'below' = under the description (the original place). 'side' = in the right column above the related videos, where live chat
@@ -1883,7 +1947,7 @@ async function loadComments(id, more) {
       if (commentFiltered(c)) { cState.hidden++; if (!cState.showHidden) continue; }
       const el = renderComment(c, false); list.appendChild(el); fitComment(el); cState.shown++;
     }
-    $('#c-title').textContent = 'Comments' + (cState.total ? ' · ' + cState.total : '');
+    $('#c-title').textContent = cState.total ? cState.total + ' Comments' : 'Comments';
     moreBox.innerHTML = cState.more ? '<button id="c-morebtn">Show more comments</button>' : (cState.shown ? '' : '<div class="hint">No comments to show.</div>');
     if (cState.more) $('#c-morebtn').onclick = () => loadComments(id, true);
     updateCommentNote(); filterComments();

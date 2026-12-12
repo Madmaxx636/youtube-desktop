@@ -1543,7 +1543,8 @@ function scheduleUpdateChecks() {
 
 // ---------- YouTube Music (music mode): home, explore, search, albums, artists, playlists, up next, lyrics ----------
 // Everything is turned into plain items: { kind: 'song' | 'album' | 'artist' | 'playlist', id, title, sub, thumb, ... } so the page does not care how YouTube Music shapes them.
-const mText = (x) => (x == null ? '' : typeof x === 'string' ? x : typeof x.text === 'string' ? x.text : (x.toString && x.toString() !== '[object Object]' ? x.toString() : ''));
+const mRaw = (x) => (x == null ? '' : typeof x === 'string' ? x : typeof x.text === 'string' ? x.text : (x.toString && x.toString() !== '[object Object]' ? x.toString() : ''));
+const mText = (x) => { const t = mRaw(x); return t === 'N/A' ? '' : t; }; // (youtubei's stand-in for an empty field)
 const mThumb = (it) => {
   const arr = it.thumbnail?.contents || it.thumbnail || it.thumbnails || [];
   const u = (Array.isArray(arr) ? arr[arr.length - 1]?.url : '') || '';
@@ -1571,10 +1572,17 @@ function mapMusicItem(it) {
   if (!sub && it.year) sub = String(it.year);
   if (kind === 'artist' && !title) return null;
   const dur = it.duration?.text || (typeof it.duration === 'string' ? it.duration : '') || (it.duration?.seconds ? String(Math.floor(it.duration.seconds / 60)) + ':' + String(it.duration.seconds % 60).padStart(2, '0') : '');
-  return { kind, video: t === 'video', id, title: title || (kind === 'artist' ? col(0) : ''), sub, thumb: mThumb(it), artists, artist: artists[0]?.name || author || '', artistId: artists[0]?.id || it.author?.channel_id || '', album, duration: dur, explicit: Array.isArray(it.badges) && it.badges.some((b) => /explicit/i.test((b && (b.label || b.icon_type)) || '')) };
+  const cols = (it.flex_columns || []).slice(1).map((c) => mText(c.title)); // the grey columns of a row: artist, plays, album…
+  return { cols, kind, video: t === 'video', id, title: title || (kind === 'artist' ? col(0) : ''), sub, thumb: mThumb(it), artists, artist: artists[0]?.name || author || '', artistId: artists[0]?.id || it.author?.channel_id || '', album, duration: dur, explicit: Array.isArray(it.badges) && it.badges.some((b) => /explicit/i.test((b && (b.label || b.icon_type)) || '')) };
 }
 const mItems = (arr) => (arr || []).map(mapMusicItem).filter(Boolean);
-const mSections = (secs) => (secs || []).map((sec) => ({ title: mText(sec.header?.title) || mText(sec.title) || '', sub: mText(sec.header?.strapline), items: mItems(sec.contents || sec.items || []) })).filter((x) => x.items.length);
+// A shelf is either things to play or open, or the coloured "Moods & genres" buttons.
+const mNavs = (arr) => (arr || []).filter((x) => x?.type === 'MusicNavigationButton' && x.endpoint?.payload?.browseId).map((x) => ({ title: mText(x.button_text), browseId: x.endpoint.payload.browseId, params: x.endpoint.payload.params || '' }));
+const mSection = (sec) => {
+  const list = sec.contents || sec.items || [], more = sec.header?.more_content?.endpoint?.payload || sec.header?.end_icons?.[0]?.endpoint?.payload;
+  return { title: mText(sec.header?.title) || mText(sec.title) || '', sub: mText(sec.header?.strapline), items: mItems(list), navs: mNavs(list), more: more?.browseId && !/^(UC|MPRE|VL)/.test(more.browseId) ? { browseId: more.browseId, params: more.params || '' } : null };
+};
+const mSections = (secs) => [...(secs || [])].map(mSection).filter((x) => x.items.length || x.navs.length);
 
 handlers['mu:home'] = async (chip) => {
   const i = await innertube();
@@ -1585,29 +1593,43 @@ handlers['mu:home'] = async (chip) => {
 };
 handlers['mu:explore'] = async () => {
   const x = await (await innertube()).music.getExplore();
-  return { sections: mSections(x.sections) };
+  return { buttons: mNavs(x.top_buttons), sections: mSections(x.sections) };
+};
+// The pages behind the Explore tiles, the mood and genre buttons and a shelf's "More".
+handlers['mu:browse'] = async (browseId, params) => {
+  if (!/^FEmusic_[a-z_]{2,48}$/.test(String(browseId)) || !/^[\w%=-]{0,200}$/.test(String(params || ''))) throw new Error('Bad page address.');
+  const r = await (await innertube()).actions.execute('/browse', { browseId, params: params || undefined, client: 'YTMUSIC', parse: true });
+  return { sections: mSections(['MusicCarouselShelf', 'Grid', 'MusicShelf'].flatMap((t) => [...(r.contents_memo?.get(t) || [])])) };
 };
 handlers['mu:search'] = async (q, filter) => {
-  const i = await innertube();
-  const r = await i.music.search(String(q), filter ? { type: filter } : {});
-  const sections = [];
+  if (filter && !['song', 'video', 'album', 'artist', 'playlist'].includes(filter)) throw new Error('Bad filter.');
+  const r = await (await innertube()).music.search(String(q), filter ? { type: filter } : {});
+  let card = null; const items = [];
   for (const sec of r.contents || []) {
-    const items = mItems(sec.contents || []);
-    if (!items.length) continue;
-    sections.push({ title: mText(sec.header?.title) || (sec.type === 'MusicCardShelf' ? 'Top result' : ''), items });
+    if (sec.type === 'MusicCardShelf' && !card && !filter) {
+      const tap = sec.on_tap?.payload || {}, id = tap.browseId || tap.videoId || '';
+      const kind = tap.videoId ? 'song' : /^UC/.test(id) ? 'artist' : /^MPRE/.test(id) ? 'album' : 'playlist';
+      card = id ? { kind, id: id.replace(/^VL/, ''), title: mText(sec.title), sub: mText(sec.subtitle), thumb: mThumb(sec), lists: (sec.buttons || []).map((b) => b.endpoint?.payload?.playlistId).filter(Boolean), items: mItems(sec.contents) } : null;
+      continue;
+    }
+    items.push(...mItems(sec.contents || []));
   }
-  return { sections };
+  return { card, items };
 };
 handlers['mu:album'] = async (id) => {
   const a = await (await innertube()).music.getAlbum(String(id));
   const hd = a.header || {};
-  const tracks = mItems(a.contents).map((t) => ({ ...t, thumb: t.thumb || mThumb(hd), artist: t.artist || mText(hd.author?.name) || '', album: { name: mText(hd.title), id } }));
-  return { id, title: mText(hd.title), sub: [mText(hd.subtitle)].filter(Boolean).join(''), artist: hd.author?.name || '', artistId: hd.author?.channel_id || '', thumb: mThumb(hd), description: mText(hd.description), second: mText(hd.second_subtitle), tracks };
+  const artist = mText(hd.strapline_text_one) || hd.author?.name || '';
+  const tracks = mItems(a.contents).map((t) => ({ ...t, thumb: t.thumb || mThumb(hd), artist: t.artist || t.cols[0] || artist, sub: t.sub || t.cols[0] || artist, album: { name: mText(hd.title), id } }));
+  return { id, title: mText(hd.title), sub: mText(hd.subtitle), second: mText(hd.second_subtitle), artist, artistId: hd.strapline_text_one?.endpoint?.payload?.browseId || hd.author?.channel_id || '', artistThumb: mThumb({ thumbnail: hd.strapline_thumbnail }), thumb: mThumb(hd), description: mText(hd.description?.description || hd.description), tracks };
 };
 handlers['mu:artist'] = async (id) => {
-  const a = await (await innertube()).music.getArtist(String(id));
-  const hd = a.header || {};
-  return { id, name: mText(hd.title), thumb: mThumb(hd), sub: mText(hd.subscription_button?.subscriber_count) || mText(hd.subtitle) || '', description: mText(hd.description), sections: mSections(a.sections) };
+  const i = await innertube();
+  // (the listener and subscriber counts are only in the raw answer)
+  const [a, raw] = await Promise.all([i.music.getArtist(String(id)), i.actions.execute('/browse', { browseId: String(id), client: 'YTMUSIC' }).catch(() => null)]);
+  const hd = a.header || {}, x = raw?.data?.header?.musicImmersiveHeaderRenderer || {}, run = (o) => o?.runs?.map((r) => r.text).join('') || '';
+  const pics = hd.thumbnail?.contents || hd.thumbnail || [];
+  return { id, name: mText(hd.title), thumb: mThumb(hd), banner: fixUrl(pics[0]?.url || ''), listeners: run(x.monthlyListenerCount), subscribers: run(x.subscriptionButton?.subscribeButtonRenderer?.subscriberCountText), shuffle: hd.play_button?.endpoint?.payload?.playlistId || '', mix: hd.start_radio_button?.endpoint?.payload?.playlistId || '', description: mText(hd.description), sections: mSections(a.sections) };
 };
 handlers['mu:playlist'] = async (id) => {
   const i = await innertube();
@@ -1617,17 +1639,28 @@ handlers['mu:playlist'] = async (id) => {
   for (let n = 0; n < 8 && pl.has_continuation; n++) { try { pl = await pl.getContinuation(); tracks = tracks.concat(mItems(pl.contents)); } catch { break; } }
   return { id, title: mText(hd.title), sub: [mText(hd.author?.name) || mText(hd.subtitle), mText(hd.second_subtitle)].filter(Boolean).join(' • '), thumb: mThumb(hd), description: mText(hd.description), tracks };
 };
+// The songs of a YouTube Music queue (a song's radio, an artist's Shuffle or Mix).
+const mQueue = (list) => [...(list || [])].map((x) => {
+  const id = x.video_id || x.id; if (!id) return null;
+  const art = (x.artists || []).map((a) => ({ name: a.name, id: a.channel_id || '' })).filter((a) => a.name);
+  const th = x.thumbnail?.contents || x.thumbnail || x.thumbnails || [];
+  return { kind: 'song', id, title: mText(x.title), sub: art.map((a) => a.name).join(', ') || mText(x.artist), thumb: fixUrl(th[th.length - 1]?.url || '').replace(/=w\d+-h\d+[^&]*$/, '=w544-h544-l90-rj'), artists: art, artist: art[0]?.name || '', artistId: art[0]?.id || '', album: x.album?.name ? { name: x.album.name, id: x.album.id || '' } : null, duration: x.duration?.text || '' };
+}).filter(Boolean);
 // What plays after a song: YouTube Music's own radio for it.
 handlers['mu:upnext'] = async (videoId, playlistId) => {
   checkId(videoId);
   const q = await (await innertube()).music.getUpNext(videoId, playlistId || undefined);
-  const items = (q.contents || []).map((x) => {
-    const id = x.video_id || x.id; if (!id) return null;
-    const art = (x.artists || []).map((a) => ({ name: a.name, id: a.channel_id || '' })).filter((a) => a.name);
-    const th = x.thumbnail?.contents || x.thumbnail || x.thumbnails || [];
-    return { kind: 'song', id, title: mText(x.title), sub: art.map((a) => a.name).join(', ') || mText(x.artist), thumb: fixUrl(th[th.length - 1]?.url || '').replace(/=w\d+-h\d+[^&]*$/, '=w544-h544-l90-rj'), artists: art, artist: art[0]?.name || '', artistId: art[0]?.id || '', album: null, duration: x.duration?.text || '' };
-  }).filter(Boolean);
-  return { items };
+  return { items: mQueue(q.contents) };
+};
+handlers['mu:radio'] = async (playlistId) => {
+  if (!/^[\w-]{2,80}$/.test(String(playlistId))) throw new Error('Bad playlist id.');
+  const r = await (await innertube()).actions.execute('/next', { playlistId, client: 'YTMUSIC', parse: true });
+  return { items: mQueue(r.contents_memo?.get('PlaylistPanelVideo')) };
+};
+handlers['mu:related'] = async (videoId) => {
+  checkId(videoId);
+  const r = await (await innertube()).music.getRelated(videoId);
+  return { sections: mSections(r.contents || r) };
 };
 handlers['mu:lyrics'] = async (videoId) => {
   checkId(videoId);

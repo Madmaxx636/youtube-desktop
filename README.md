@@ -22,7 +22,7 @@ Requires `yt-dlp` and `ffmpeg`. Keep yt-dlp current: YouTube breaks old builds. 
 
 ## Features
 
-- Search with filters and suggestions, channel pages, comments (read and post), related videos; paste any YouTube link into the search box
+- Home with topic chips, search with chips, filters and suggestions, channel pages, comments (read and post), related videos; paste any YouTube link into the search box
 - A floating player that keeps the video going in a corner while you browse, a notification bell, a buffer of up to 30 minutes kept on disk, videos looked up before you open them, touch mode for tablets, data saver and power saving modes, full-title tooltips, playback up to 4K at the highest bitrate YouTube offers, with stable audio (loudness levelling) and a hover preview on the seek bar, plus settings for resolution, frame rate, codec (H.264, VP9, AV1) and video/audio bitrate; audio-only mode; speed 0.25x to 3x
 - Subtitles from yt-dlp with their own appearance settings (size, font, colors, edge, background)
 - Downloads (video or audio) through yt-dlp: container, resolution, codec, MP3/M4A/Opus/FLAC/WAV, bitrate, embedded cover art, metadata and subtitles, sponsor-segment removal, file-name template, speed limit; whole playlists with progress and cancel
@@ -34,7 +34,7 @@ Requires `yt-dlp` and `ffmpeg`. Keep yt-dlp current: YouTube breaks old builds. 
 - Player settings menu on the video (quality, speed, subtitles, sleep timer, buffer), sleep timer, buffer-ahead cache
 - Own player control bar with the chapter name and six player themes, an "In this video" panel with chapters (thumbnails, loop, share) and a clickable transcript, filter chips on the suggested videos, open several videos as tabs (middle-click or a 3-finger tap), desktop notifications for new uploads from channels you pick, customizable player buttons, theater mode, comments in the side column or below the video, trackpad swipe for back and forward, page animations, Modern and Classic (2012) skins, themes (including custom colors), interface scale, spacing, thumbnail size, sidebar and related-video layout, custom CSS
 
-- Music mode: one click on the note in the top bar turns the window into a YouTube Music style app (Home, Explore, Library with your liked music, playlists, albums and artists, search, album, playlist and artist pages, a player bar, an Up next queue and lyrics) until you switch back
+- Music mode: one click on the note in the top bar turns the window into a YouTube Music style app (Home, Explore, Library with your liked music, playlists, albums and artists, search, album, playlist and artist pages, charts and moods, a player bar, and a player page with Up next, lyrics and related songs) until you switch back
 - Check and repair (Settings, Video & audio, Troubleshooting): tests the connection, whether YouTube asks this connection to prove it is not a bot (common on VPNs), the sign-in, yt-dlp and the app version, with a fix for each problem; the app also restarts its connections and session by itself after repeated network failures
 - Updates: the AppImage, Windows installer and .deb update themselves (the .deb through the system password prompt, after checking the download's SHA-256)
 

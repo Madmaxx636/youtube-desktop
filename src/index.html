@@ -29,11 +29,21 @@
   <nav id="side">
     <a data-nav="home" class="active"><i data-ic="home"></i><span>Home</span></a>
     <a data-nav="subs"><i data-ic="subs"></i><span>Subscriptions</span></a>
-    <a data-nav="playlists"><i data-ic="list"></i><span>Playlists</span></a>
+    <h5 class="side-h side-sep">You</h5>
     <a data-nav="history"><i data-ic="history"></i><span>History</span></a>
+    <a data-nav="playlists"><i data-ic="list"></i><span>Playlists</span></a>
     <a data-nav="watchlater"><i data-ic="clock"></i><span>Watch later</span></a>
     <a data-nav="downloads"><i data-ic="download"></i><span>Downloads</span></a>
     <div id="side-subs" hidden></div>
+    <h5 class="side-h side-sep">Explore</h5>
+    <a data-x="music"><i data-ic="music"></i><span>Music</span></a>
+    <a data-x="gaming"><i data-ic="gamepad"></i><span>Gaming</span></a>
+    <a data-x="live"><i data-ic="live"></i><span>Live</span></a>
+    <a data-x="news"><i data-ic="news"></i><span>News</span></a>
+    <a data-x="sports"><i data-ic="trophy"></i><span>Sports</span></a>
+    <div class="side-sep">
+    <a data-x="settings"><i data-ic="sliders"></i><span>Settings</span></a>
+    </div>
   </nav>
   <div id="side-resizer" title="Drag to resize"></div>
   <main id="main"><div id="filters" hidden></div><div id="subbox" hidden></div><div id="chan" hidden></div><div id="grid"></div><div id="status"></div></main>
@@ -92,7 +102,7 @@
       <div id="w-desc" class="box collapsed">
         <div id="w-stats"></div>
         <div id="w-desc-text"></div>
-        <button id="desc-toggle" class="link">Show more</button>
+        <button id="desc-toggle" class="link">...more</button>
       </div>
       <section id="comments-box" class="box">
         <header>

@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+The app now looks and behaves much more like youtube.com and music.youtube.com.
+
+Video:
+
+- Home has topic chips (All, Music, Gaming, Live, News, Sports and more), and each video shows its channel's picture and verified tick.
+- The sidebar is grouped like YouTube's (You, your subscriptions, Explore, Settings). Closed, it becomes a narrow strip of icons, and it does that by itself in a small window.
+- The sidebar now hides while you watch a video; the menu button slides it over. To keep it on screen, set Settings, Appearance, "Hide the sidebar automatically" to Never.
+- Search has chips (Videos, Unwatched, Recently uploaded, Live, Channels, Playlists) and a Filters window in place of the four drop-downs.
+- Fixed: the Duration and Sort by search filters did nothing.
+- Channel pages have bigger headers, and their rows use arrow buttons instead of a scrollbar.
+- Comments sit on the page under the video, not in a box. Suggested videos have bigger thumbnails.
+
+Music mode:
+
+- Album and playlist pages: cover, details and buttons on the left, songs with play counts on the right.
+- Artist pages: a wide picture, monthly listeners, Shuffle, Mix and Subscribe, and top songs as a table.
+- Search shows a top result with Shuffle and Mix, one list of results, and chips for Songs, Videos, Albums, Artists and Playlists.
+- A full player page with large artwork beside Up next, Lyrics and Related (click the player bar).
+- Explore has New releases, Charts, Moods & genres and Podcasts pages.
+- Menus on songs (Start mix, Play next, Add to queue, Go to album or artist, Copy link), a play button on covers, Dislike in the player bar, and your playlists in the sidebar when signed in.
+
 ## 0.15.2
 
 - Music mode: the rows of albums and playlists no longer show a sideways scrollbar or slide left and right. Each row fits the window exactly (as many whole cards as there is room for, more in a wider window), and ‹ › buttons beside the row's title page through the rest, as in YouTube Music on a computer.
