@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Shorts have their own feed: pick Shorts in the sidebar for a tall player with like, comments and share, and move with the arrow keys, the mouse wheel or the buttons beside it.
+- Live streams show their chat beside the video, as Top chat or all messages. It is read only; a link opens YouTube to write.
+- Channel pages have a Posts tab with pictures, polls, videos and each post's comments.
+- Your playlists: make new ones, rename and delete them, and remove videos from them.
+- Music mode: save albums and playlists to your library, add songs to playlists, make, rename and delete playlists, download a song or a whole album, and drag songs in Up next to reorder them.
+- Fixed: the Movie search filter found nothing.
+
 ## 0.16.0
 
 The app now looks and behaves much more like youtube.com and music.youtube.com.
