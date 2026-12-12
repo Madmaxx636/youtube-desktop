@@ -1756,7 +1756,7 @@ async function openVideo(v, opts = {}) {
   }
   if (!opts.stay) navPush('video', { v }, { replace: !!opts.replace });
   saveProgress(); histTime(); histSent = null; // keep where you left the previous video, and report it
-  ++loadSeq; resetMedia(); video.poster = v.thumb || ''; pbox.classList.add('loading'); // stop the old one at once; the picture shows while the new one is found
+  closeChat(); ++loadSeq; resetMedia(); video.poster = v.thumb || ''; pbox.classList.add('loading'); // stop the old one at once; the picture shows while the new one is found
   if (opts.list !== undefined) { playlistCtx = opts.list; plInfo = opts.list ? opts.listInfo || plInfo : null; } else if (!opts.keep) { playlistCtx = null; plInfo = null; }
   hideEndScreen(); relatedVids = []; relAll = []; relDone = false; relPages = 0; $('#rc-chips').innerHTML = ''; setChapters([]);
   current = v; segments = []; streamRetries = 0;
@@ -1793,6 +1793,7 @@ async function openVideo(v, opts = {}) {
     const info = await infoP;
     if (!info || !current || current.id !== v.id) return;
     current = { ...v, ...info, channelId: info.channelId || v.channelId, channelThumb: info.channelThumb };
+    if (info.hasChat) openChat(v.id);
     $('#w-title').textContent = info.title || v.title;
     { const m = chMem.get(current.channelId); if (m?.speed && m.speed !== speed) { speed = m.speed; video.playbackRate = speed; renderToolbar(); } }
     $('#w-ch').textContent = info.channel || v.channel; $('#w-ch').onclick = () => info.channelId && openChannel(info.channelId);
@@ -1895,6 +1896,53 @@ $('#player-area').addEventListener('wheel', (e) => {
   shortsWheel = now;
   if (quiet && Math.abs(e.deltaY) > 4) shortsGo(e.deltaY > 0 ? 1 : -1);
 }, { passive: false });
+
+// ---------- live chat ----------
+let lchat = null; // { id, token, timer, stick }
+function closeChat() {
+  if (lchat) { clearTimeout(lchat.timer); if (lchat.token) api.chatClose(lchat.token).catch(() => {}); lchat = null; }
+  $('#chat-box').hidden = true; $('#chat-box').classList.remove('folded'); $('#chat-list').innerHTML = ''; $('#chat-jump').hidden = true;
+}
+function chatRow(m) {
+  const row = document.createElement('div'); row.className = 'chat-row ' + m.kind + (m.owner ? ' owner' : '') + (m.mod ? ' mod' : '');
+  const img = document.createElement('img'); img.src = m.avatar; img.alt = ''; img.loading = 'lazy';
+  const body = document.createElement('div');
+  const name = document.createElement('b'); name.textContent = m.name + (m.amount ? ' · ' + m.amount : '');
+  const text = document.createElement('span');
+  for (const p of m.parts) {
+    if (p.img) { const e = document.createElement('img'); e.className = 'chat-emoji'; e.src = p.img; e.alt = e.title = p.alt; text.appendChild(e); } else text.appendChild(document.createTextNode(p.text));
+  }
+  body.append(name, text); row.append(img, body);
+  return row;
+}
+async function openChat(id) {
+  const me = (lchat = { id, stick: true });
+  $('#chat-box').hidden = false; $('#chat-box').classList.toggle('folded', !!settings.chatHidden); $('#chat-hide').textContent = settings.chatHidden ? 'Show' : 'Hide';
+  $('#chat-mode').value = 'TOP_CHAT';
+  try {
+    const r = await api.chatOpen(id);
+    if (lchat !== me) { if (r) api.chatClose(r.token); return; }
+    if (!r) return closeChat();
+    me.token = r.token;
+  } catch (e) { if (lchat === me) $('#chat-list').textContent = 'Chat could not be loaded: ' + e.message; return; }
+  const poll = async () => {
+    if (lchat !== me) return;
+    const r = await api.chatRead(me.token).catch(() => null);
+    if (lchat !== me) return;
+    const list = $('#chat-list');
+    for (const m of r?.items || []) list.appendChild(chatRow(m));
+    while (list.childElementCount > 250) list.firstChild.remove();
+    if (r?.items.length) { if (me.stick) list.scrollTop = list.scrollHeight; else $('#chat-jump').hidden = false; }
+    if (r?.ended) { const p = document.createElement('p'); p.textContent = 'Chat has ended.'; list.appendChild(p); return; }
+    me.timer = setTimeout(poll, 1000);
+  };
+  poll();
+}
+$('#chat-list').addEventListener('scroll', () => { const l = $('#chat-list'); if (!lchat) return; lchat.stick = l.scrollHeight - l.scrollTop - l.clientHeight < 40; if (lchat.stick) $('#chat-jump').hidden = true; });
+$('#chat-jump').onclick = () => { const l = $('#chat-list'); if (lchat) lchat.stick = true; l.scrollTop = l.scrollHeight; $('#chat-jump').hidden = true; };
+$('#chat-mode').onchange = (e) => { if (lchat?.token) api.chatFilter(lchat.token, e.target.value).then(() => ($('#chat-list').innerHTML = '')).catch((err) => toast(err.message)); };
+$('#chat-hide').onclick = () => { const on = !$('#chat-box').classList.contains('folded'); $('#chat-box').classList.toggle('folded', on); $('#chat-hide').textContent = on ? 'Show' : 'Hide'; save({ chatHidden: on }); };
+$('#chat-web').onclick = () => lchat && api.openExternal('https://www.youtube.com/live_chat?v=' + lchat.id);
 
 // ---------- comments: where they live ----------
 // 'below' = under the description (the original place). 'side' = in the right column above the related videos, where live chat
@@ -3190,7 +3238,7 @@ function paintMini() {
 }
 // Stops the video and clears the player altogether (the x on the floating player, closing a tab).
 function closePlayer() {
-  saveProgress(); histTime(); histSent = null; ++loadSeq; resetMedia(); video.poster = ''; pbox.classList.remove('loading');
+  saveProgress(); histTime(); histSent = null; ++loadSeq; resetMedia(); closeChat(); video.poster = ''; pbox.classList.remove('loading');
   current = null; if (!$('#watch').hidden) showMain();
   updateAway(); renderTabs();
 }

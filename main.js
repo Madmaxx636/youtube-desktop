@@ -251,6 +251,16 @@ function mapVideo(v) {
   };
 }
 
+const chats = new Map();
+function chatLine(item) {
+  const kind = { LiveChatTextMessage: 'text', LiveChatPaidMessage: 'paid', LiveChatPaidSticker: 'sticker', LiveChatMembershipItem: 'member' }[item?.type];
+  if (!kind) return null;
+  const msg = item.message || item.header_subtext;
+  const parts = (msg?.runs || []).map((r) => (r.emoji?.is_custom ? { img: fixUrl(r.emoji.image?.[0]?.url), alt: r.emoji.shortcuts?.[0] || '' } : { text: r.text || '' }));
+  if (!parts.length && txt(msg)) parts.push({ text: txt(msg) });
+  const a = item.author;
+  return { id: item.id, kind, name: txt(a?.name), avatar: fixUrl(a?.thumbnails?.[0]?.url), mod: !!a?.is_moderator, owner: !!a?.is_creator, parts, amount: txt(item.purchase_amount) };
+}
 const shortsPagers = new Map();
 // One entry of YouTube's "next Short" list. Only some carry their title; the watch page fills in the rest.
 function reelEntry(e) {
@@ -808,7 +818,7 @@ function videoInfo(id) {
       id, title: b.title || txt(info.primary_info?.title), channel: b.author || txt(info.secondary_info?.owner?.author?.name), channelId: b.channel_id || info.secondary_info?.owner?.author?.id,
       views: b.view_count ?? (parseInt(String(txt(info.primary_info?.view_count?.original_view_count) || txt(info.primary_info?.view_count?.view_count) || '').replace(/[^\d]/g, ''), 10) || undefined),
       likes: b.like_count, description: b.short_description || txt(info.secondary_info?.description),
-      duration: b.duration, keywords: b.keywords || [], isLive: b.is_live,
+      duration: b.duration, keywords: b.keywords || [], isLive: b.is_live, hasChat: !!info.livechat && !info.livechat.is_replay,
       published: txt(info.primary_info?.published) || '',
       relative: txt(info.primary_info?.relative_date) || '',
       channelThumb: thumb(info.secondary_info?.owner?.author?.thumbnails) || '',
@@ -971,6 +981,39 @@ const handlers = {
     const next = shortsPagers.get(token); if (!next) throw new Error('That list expired.');
     shortsPagers.delete(token); return next();
   },
+  // Live chat, read only. The library keeps asking YouTube for new messages; the page collects what has arrived.
+  async 'yt:chatOpen'(id) {
+    checkId(id);
+    const info = await (await innertube()).getInfo(id);
+    if (!info.livechat || info.livechat.is_replay) return null;
+    for (const [t, c] of chats) if (Date.now() - c.at > 15000) { c.chat.stop(); chats.delete(t); } // left behind by a closed page
+    const chat = info.getLiveChat();
+    const st = { chat, queue: [], ended: false, at: Date.now() };
+    const take = (a) => {
+      const m = a.type === 'AddChatItemAction' ? chatLine(a.item) : null;
+      if (m) st.queue.push(m);
+      if (st.queue.length > 250) st.queue.splice(0, st.queue.length - 250);
+    };
+    chat.on('start', (c) => (c.actions || []).forEach(take));
+    chat.on('chat-update', take);
+    chat.on('error', (e) => console.warn('[chat]', e.message));
+    chat.on('end', () => { st.ended = true; });
+    chat.start();
+    const token = crypto.randomBytes(6).toString('hex');
+    chats.set(token, st);
+    return { token };
+  },
+  'yt:chatRead'(token) {
+    const st = chats.get(token); if (!st) return { items: [], ended: true };
+    st.at = Date.now();
+    return { items: st.queue.splice(0), ended: st.ended };
+  },
+  'yt:chatFilter'(token, filter) {
+    const st = chats.get(token); if (!st) return false;
+    st.chat.applyFilter(filter === 'LIVE_CHAT' ? 'LIVE_CHAT' : 'TOP_CHAT'); st.queue.length = 0;
+    return true;
+  },
+  'yt:chatClose'(token) { chats.get(token)?.chat.stop(); chats.delete(token); return true; },
   async 'yt:suggest'(q) {
     const i = await innertube();
     return i.getSearchSuggestions(q);

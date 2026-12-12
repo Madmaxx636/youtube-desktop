@@ -1109,3 +1109,21 @@ body.classic .card .cardav{display:none}body.classic .card .ci:has(.cardav){padd
 /* only what fits a narrow player stays on its bar */
 #watch.shorts .prow>*:not(#pc-play):not(.pvol):not(.grow):not(#p-gear):not(#pc-fs){display:none}
 #watch.shorts #p-gear{opacity:1}
+
+/* ---------- live chat ---------- */
+#chat-box{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden;height:min(600px,calc(100vh - 150px));flex-shrink:0}
+#chat-box[hidden]{display:none}
+#chat-box.folded{height:auto}#chat-box.folded>:not(header){display:none}
+#chat-box header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+#chat-box h3{margin:0;font-size:16px;flex:1}
+#chat-list{flex:1;overflow-y:auto;padding:8px 14px;display:flex;flex-direction:column;gap:8px}
+.chat-row{display:flex;gap:10px;font-size:13px;line-height:18px;align-items:flex-start}
+.chat-row>img{width:24px;height:24px;border-radius:50%;flex-shrink:0}
+.chat-row b{font-weight:500;color:var(--fg2);margin-right:6px}
+.chat-row.mod b{color:#5e84f1}.chat-row.owner b{background:#ffd600;color:#111;border-radius:3px;padding:0 4px}
+.chat-row.paid,.chat-row.sticker{background:rgba(255,179,0,.18);border-radius:8px;padding:8px}.chat-row.paid b,.chat-row.sticker b{color:var(--fg);display:block}
+.chat-row.member{background:rgba(15,157,88,.22);border-radius:8px;padding:8px}.chat-row.member b{color:var(--fg);display:block}
+.chat-row span{overflow-wrap:anywhere}.chat-emoji{width:18px;height:18px;vertical-align:-4px}
+#chat-jump{position:absolute;left:50%;transform:translateX(-50%);bottom:44px;background:#3ea6ff;color:#0f0f0f;border-radius:16px;padding:6px 14px;font-weight:600;font-size:12px}
+#chat-jump[hidden]{display:none}
+#chat-note{margin:0;padding:8px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--fg2)}#chat-note a{color:#3ea6ff;cursor:pointer}
