@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.1
 
 - Linux: "Update yt-dlp now" (and the fix offered by Check and repair) now installs the official yt-dlp in ~/.local/bin when the copy in use comes from the package manager, or there is none. Before, it only said to do that yourself. The download is checked against the checksum the yt-dlp project publishes, and has to start, before it is used. Check and repair also says which yt-dlp copy the app is running.
 - A video whose sound cannot be loaded now says so on screen and points to Check and repair, instead of playing without sound and saying nothing.
