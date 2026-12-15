@@ -333,7 +333,7 @@ select.tool{font-size:calc(var(--tool-h,40px)*.34);padding:0 12px}
 .p-menu .pr .ico{width:18px;height:18px}
 
 /* resizable sidebar, auto-hidden while watching */
-#side-resizer{width:6px;margin-left:-3px;flex-shrink:0;cursor:col-resize;z-index:5}
+#side-resizer{position:relative;touch-action:none;width:6px;margin-left:-3px;flex-shrink:0;cursor:col-resize;z-index:5}
 #side-resizer:hover,#side-resizer.drag{background:var(--accent);opacity:.55}
 body.collapsed #side-resizer{display:none}
 body.side-auto:not(.side-peek) #side,body.side-auto:not(.side-peek) #side-resizer{display:none}
@@ -922,6 +922,24 @@ body.touch .pillbtn{padding:12px 16px}
 body.touch .rchip{padding:11px 16px}
 body.touch .rc-row{padding:10px 12px}
 body.touch .tr-row{padding:10px 14px;font-size:15px}
+body.touch .lrow .hist-rm{display:flex}
+/* a finger is in use: what the mouse gets by hovering is shown, and thin things are easier to catch */
+body.finger #p-bigplay{display:flex}
+body.finger .dots,body.finger .qa,body.finger .lrow .qa{opacity:1}
+body.finger .rc-row .acts,body.finger .lrow .hist-rm{display:flex}
+body.finger #side-resizer::before,body.touch #side-resizer::before{content:'';position:absolute;inset:0 -9px}
+body.finger :is(.card,.vrow,.lrow,.plrow,.subrow){-webkit-user-select:none;user-select:none}
+body.finger :is(.card,.vrow,.lrow,.plrow,.subrow) img{-webkit-user-drag:none}
+body .pvol.open input{display:block;width:84px;opacity:1;margin:0 8px 0 2px}
+#watch.shorts #player-box{touch-action:none}
+span.tool[draggable]{touch-action:none}
+#finger-menu{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.35)}
+#finger-menu>div{position:absolute;width:min(340px,calc(100vw - 16px));max-height:min(70vh,calc(100vh - 16px));overflow:auto;overscroll-behavior:contain;padding:6px;border-radius:14px;background:var(--bg2);color:var(--fg);box-shadow:0 8px 32px rgba(0,0,0,.6)}
+#finger-menu button{display:block;width:100%;min-height:48px;padding:12px 16px;border:0;border-radius:8px;background:none;color:inherit;text-align:left;font-size:15px}
+#finger-menu button:active{background:var(--bg3)}
+#finger-menu button:disabled{opacity:.45}
+#finger-menu button.on::before{content:'✓ '}
+#finger-menu hr{border:0;border-top:1px solid var(--bg3);margin:6px 8px}
 /* picture while a video is being found, and the spinner */
 #player-box.loading::after{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border:4px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:ytd-spin .8s linear infinite;z-index:4;pointer-events:none}
 @keyframes ytd-spin{to{transform:rotate(360deg)}}

@@ -364,6 +364,7 @@
   // ---------- small menus ----------
   function menu(e, items) {
     $('#mu-menu-pop')?.remove();
+    if (fingerOn()) return void askMenu(items.map(([l], i) => ({ id: String(i), label: l }))).then((k) => k != null && items[+k][1]());
     const m = el(`<div id="mu-menu-pop">${items.map(([l], i) => `<button data-k="${i}">${esc(l)}</button>`).join('')}</div>`);
     root.append(m);
     const x = Math.min(e.clientX, innerWidth - m.offsetWidth - 8), y = e.clientY + m.offsetHeight + 8 > innerHeight ? e.clientY - m.offsetHeight : e.clientY;
@@ -472,6 +473,9 @@
         r.ondragover = (e) => { if (e.dataTransfer.types.includes('text/x-q')) { e.preventDefault(); r.classList.add('drop'); r.classList.toggle('below', i === 0 || dragFrom < from + i); } };
         r.ondragleave = () => r.classList.remove('drop');
         r.ondrop = (e) => { e.preventDefault(); move(+e.dataTransfer.getData('text/x-q'), +r.dataset.q); };
+        if (!i) return;
+        const grip = el('<span class="mu-grip" title="Drag to reorder" aria-hidden="true">≡</span>'); r.append(grip);
+        fingerDrag(grip, r, '.mu-pbody .mu-row', (t) => { t.classList.add('drop'); t.classList.toggle('below', +t.dataset.q === from || from + i < +t.dataset.q); }, (t) => move(from + i, +t.dataset.q));
       });
       mark(); return;
     }
@@ -503,6 +507,16 @@
     if (e.target.closest('[data-play]')) return playCollection(it);
     if (it.kind === 'artist') return open('artist', it);
     open(it.kind === 'album' ? 'album' : 'playlist', it);
+  }
+
+  // Right-click, or press and hold, on a song, album, playlist or artist.
+  function itemMenu(e) {
+    const at = e.target.closest('.mu-row, .mu-card, .mu-tc-main'); if (!at) return;
+    const it = dataOf(at); if (!it) return; e.preventDefault(); e.stopPropagation();
+    if (it.kind === 'song') return songMenu(e, it);
+    const items = [['Open', () => open(it.kind, it)]];
+    if (it.kind !== 'artist') items.push(['Play', () => playCollection(it)]);
+    menu(e, items);
   }
 
   // ---------- sidebar: your playlists, or a nudge to sign in ----------
@@ -554,7 +568,7 @@
       </div><footer id="mu-player" hidden></footer></div>`);
     document.body.append(root);
     pageEl = $('#mu-page', root); barEl = $('#mu-player', root); panelEl = $('#mu-panel', root);
-    buildBar(); markNav(); $('#mu-main', root).addEventListener('click', clicks);
+    buildBar(); markNav(); $('#mu-main', root).addEventListener('click', clicks); root.addEventListener('contextmenu', itemMenu);
     new ResizeObserver(() => fitShelves()).observe(pageEl);
     pageEl.addEventListener('scroll', scrolled, { passive: true });
     // the sidebar narrows by itself in a small window; the menu button chooses in a large one

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Touch screens: what a finger can do no longer depends on the Touch mode setting, so it all works on a laptop with a touch screen and a touchpad. Press and hold on a video, song, album, playlist or the player opens its menu. With a finger, menus show as a large list instead of the small system pop-up.
+- Tapping the video shows or hides the controls, with a play/pause button in the middle. Double-tap the left or right to jump 10 seconds, the middle for full screen. In Shorts, flick up or down to move and tap to pause.
+- With a finger, the ⋮ and quick-action buttons, music play buttons and the remove button in History are shown without hovering. Tap the speaker to open the volume slider and tap it again to mute.
+- You can drag the sidebar divider by finger, and drag songs in Up next (by the grip on the right) and toolbar buttons (while customizing) to reorder them.
+- "Automatic" touch mode now switches to the bigger layout when you touch the screen and back when you use the mouse. It used to turn on only for screens with no mouse at all, which a laptop with a touchpad never is.
+- Music mode has a right-click menu on songs, albums, playlists and artists.
+- Fixed: in touch mode, tapping the video never brought up the controls, and double-tapping a side to skip also switched to full screen.
+
 ## 0.17.0
 
 - Shorts have their own feed: pick Shorts in the sidebar for a tall player with like, comments and share, and move with the arrow keys, the mouse wheel or the buttons beside it.

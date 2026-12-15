@@ -197,3 +197,10 @@ body.music-on{overflow:hidden}
 #mu-menu-pop{max-height:60vh;overflow-y:auto}
 .mu-row.drop{box-shadow:inset 0 2px 0 #fff}
 .mu-row.drop.below{box-shadow:inset 0 -2px 0 #fff}
+/* a finger is in use: the buttons that wait for a hovering mouse are shown, and Up next gets a grip to drag by */
+body.finger #music .mu-dots,body.touch #music .mu-dots,body.finger #music .mu-cardplay,body.touch #music .mu-cardplay{opacity:1}
+body.finger #music :is(.mu-row,.mu-card){-webkit-user-select:none;user-select:none}
+body.finger #music :is(.mu-row,.mu-card) img{-webkit-user-drag:none}
+#music .mu-grip{display:none}
+body.finger #music .mu-grip,body.touch #music .mu-grip{display:grid;place-items:center;align-self:stretch;width:40px;flex:none;touch-action:none;color:var(--mdim);font-size:22px}
+#music .mu-vol.open input{width:90px;opacity:1}

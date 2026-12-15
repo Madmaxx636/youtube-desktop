@@ -283,7 +283,7 @@ const SCHEMA = {
         { key: 'powerRes', type: 'select', label: 'Power saving picture size', options: opt(['360', '360p'], ['480', '480p'], ['720', '720p'], ['1080', '1080p']), when: (s) => s.powerSaver || s.powerAuto !== 'off' },
       ] },
       { title: 'Touch screens', items: [
-        { key: 'touchMode', type: 'select', label: 'Touch mode', options: opt(['auto', 'Automatic (on for touch screens without a mouse)'], ['on', 'Always on'], ['off', 'Always off']), hint: 'Bigger buttons, nothing that needs hovering, double-tap the left or right of the video to jump 10 seconds, tap to show or hide the controls, and swipe in from the screen edge to go back or forward.' },
+        { key: 'touchMode', type: 'select', label: 'Touch mode', options: opt(['auto', 'Automatic (on while you use the touch screen)'], ['on', 'Always on'], ['off', 'Always off']), hint: 'Bigger buttons and spacing for fingers. Gestures work whatever this is set to: press and hold for a menu, tap the video for its controls, double-tap a side of it to jump 10 seconds, swipe up or down through Shorts, and swipe in from the screen edge to go back or forward.' },
       ] },
     ] },
     { id: 'notifications', label: 'Notifications', groups: [

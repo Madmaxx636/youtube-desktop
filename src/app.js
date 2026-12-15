@@ -169,7 +169,7 @@ const ACTIONS = {
   },
   async blockedChannels() {
     const l = lsGet('x.blocked', []); if (!l.length) return toast('No blocked channels.');
-    const pick = await api.contextMenu(l.slice(0, 40).map((c, i) => ({ id: String(i), label: 'Unblock ' + (c.name || c.id) })));
+    const pick = await askMenu(l.slice(0, 40).map((c, i) => ({ id: String(i), label: 'Unblock ' + (c.name || c.id) })));
     if (pick != null && l[+pick]) { l.splice(+pick, 1); lsSet('x.blocked', l); toast('Unblocked'); }
   },
   copyDevLog() { const t = $('#dev-log')?.innerText; api.copy(t || ''); toast('Log copied'); },
@@ -446,7 +446,7 @@ function videoMenu(v, el) {
     if (!signedIn()) return promptLogin('Sign in to save videos to your playlists.');
     try {
       const pls = (await api.mePlaylists()).filter((p) => !['WL', 'LL'].includes(p.id)).slice(0, 38);
-      const pick = await api.contextMenu([{ id: '+new', label: 'New playlist…' }, ...(pls.length ? [{ type: 'separator' }] : []), ...pls.map((p) => ({ id: p.id, label: p.title }))]);
+      const pick = await askMenu([{ id: '+new', label: 'New playlist…' }, ...(pls.length ? [{ type: 'separator' }] : []), ...pls.map((p) => ({ id: p.id, label: p.title }))]);
       if (pick === '+new') return void newPlaylist(v);
       if (pick) { await api.addToPlaylist(pick, v.id); toast('Saved to ' + (pls.find((p) => p.id === pick)?.title || 'playlist')); }
     } catch (e) { toast('Could not save: ' + e.message); }
@@ -474,7 +474,7 @@ function videoMenu(v, el) {
   }
   return { items, run };
 }
-async function popMenu(m) { const picked = await api.contextMenu(m.items); if (picked) await m.run[picked]?.(); }
+async function popMenu(m) { const picked = await askMenu(m.items); if (picked) await m.run[picked]?.(); }
 // Adds the three-dot button to a card or row.
 function addDots(el, v) {
   const b = document.createElement('button'); b.className = 'dots'; b.title = 'More actions'; b.innerHTML = ic('dots');
@@ -981,7 +981,7 @@ function renderPlaylistPage(pl, opt = {}) {
       }
       run.dlv = () => dl('video'); run.dla = () => dl('audio'); run.copy = () => { api.copy(link); toast('Link copied'); }; run.web = () => api.openExternal(link);
     }
-    api.contextMenu(items).then((id) => id && run[id]?.());
+    askMenu(items).then((id) => id && run[id]?.());
   };
 }
 async function openPlaylist(id) {
@@ -1561,14 +1561,14 @@ function makeTool(id) {
     const x = document.createElement('span'); x.className = 'x'; x.textContent = '×'; x.title = 'Remove from toolbar';
     x.onclick = () => save({ toolbar: toolIds().filter((i) => i !== id) });
     w.append(el, x);
+    const before = (from, to) => { if (!from || from === to) return; const ids = toolIds().filter((i) => i !== from); ids.splice(ids.indexOf(to), 0, from); save({ toolbar: ids }); };
+    fingerDrag(w, w, '.tool[data-id]', (t) => t.classList.add('over'), (t) => before(id, t.dataset.id));
     w.ondragstart = (e) => { e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'move'; };
     w.ondragover = (e) => { e.preventDefault(); w.classList.add('over'); };
     w.ondragleave = () => w.classList.remove('over');
     w.ondrop = (e) => {
       e.preventDefault(); w.classList.remove('over');
-      const from = e.dataTransfer.getData('text/plain'); if (!from || from === id) return;
-      const ids = toolIds().filter((i) => i !== from); ids.splice(ids.indexOf(id), 0, from);
-      save({ toolbar: ids });
+      before(e.dataTransfer.getData('text/plain'), id);
     };
     return w;
   }
@@ -2672,11 +2672,11 @@ function syncSideAuto() {
   document.body.classList.toggle('side-auto', on);
   if (!on) document.body.classList.remove('side-peek');
 }
-$('#side-resizer').addEventListener('mousedown', (e) => {
-  e.preventDefault(); const rz = $('#side-resizer'); rz.classList.add('drag'); let w = 0;
+$('#side-resizer').addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return; e.preventDefault(); const rz = $('#side-resizer'); rz.classList.add('drag'); let w = 0; try { rz.setPointerCapture(e.pointerId); } catch {}
   const move = (ev) => { w = Math.round(Math.min(420, Math.max(150, ev.clientX))); document.documentElement.style.setProperty('--side-w', w + 'px'); };
-  const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); rz.classList.remove('drag'); if (w) save({ sidebarWidth: w }); };
-  document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+  const up = () => { rz.removeEventListener('pointermove', move); rz.removeEventListener('pointerup', up); rz.removeEventListener('pointercancel', up); rz.classList.remove('drag'); if (w) save({ sidebarWidth: w }); };
+  rz.addEventListener('pointermove', move); rz.addEventListener('pointerup', up); rz.addEventListener('pointercancel', up);
 });
 
 // ---------- right-click menus ----------
@@ -2715,7 +2715,7 @@ document.addEventListener('contextmenu', async (e) => {
   } else return; // text fields and selections get the standard edit menu from the main process
   e.preventDefault();
   while (items.length && items[items.length - 1].type === 'separator') items.pop();
-  const picked = await api.contextMenu(items);
+  const picked = await askMenu(items);
   if (picked) await run[picked]?.();
 });
 
@@ -2909,9 +2909,10 @@ let hideT = 0;
 function showBar() {
   pbox.classList.remove('ctl-hide'); clearTimeout(hideT);
   if (video.paused || !$('#p-menu').hidden || scrubbing) return;
-  hideT = setTimeout(() => { if (!pbarEl.matches(':hover') && $('#p-menu').hidden && !video.paused) pbox.classList.add('ctl-hide'); }, 2600);
+  hideT = setTimeout(() => { if (!(pbarEl.matches(':hover') && !fingerOn()) && $('#p-menu').hidden && !video.paused) pbox.classList.add('ctl-hide'); }, 2600);
 }
-pbox.addEventListener('mousemove', showBar);
+pbox.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') showBar(); });
+for (const ev of ['pointerdown', 'pointerup']) pbarEl.addEventListener(ev, (e) => { if (e.pointerType === 'touch') showBar(); }); // using the bar keeps it up
 pbox.addEventListener('mouseleave', () => { if (!video.paused && $('#p-menu').hidden) { clearTimeout(hideT); hideT = setTimeout(() => pbox.classList.add('ctl-hide'), 600); } });
 for (const ev of ['play', 'pause', 'ended', 'emptied']) video.addEventListener(ev, showBar);
 paintBar();
@@ -3226,7 +3227,7 @@ function fullTitleOf(el) {
   return shown ? shown + (orig && orig !== shown ? `\n\nOriginal title: ${orig}` : '') : '';
 }
 document.addEventListener('mouseover', (e) => {
-  if (touchOn()) return;
+  if (touchOn() || fingerOn()) return;
   const el = e.target.closest?.(TITLE_SEL); if (el === tipEl) return;
   hideFullTip(); if (!el) return;
   tipEl = el; tipT = setTimeout(() => {
@@ -3240,36 +3241,144 @@ document.addEventListener('mouseover', (e) => {
 document.addEventListener('mouseout', (e) => { if (!e.relatedTarget || !e.relatedTarget.closest?.(TITLE_SEL) || e.relatedTarget.closest(TITLE_SEL) !== tipEl) hideFullTip(); }, { passive: true });
 document.addEventListener('scroll', hideFullTip, true); document.addEventListener('mousedown', hideFullTip, true);
 
-// ---------- touch / tablet mode ----------
-// 'auto' turns on for touch screens without a mouse. Everything gets bigger and nothing needs hovering: tap the picture to show or
-// hide the controls, double-tap the left or right side to jump 10 seconds, and swipe in from the edge to go back or forward.
+// ---------- touch screens ----------
+// Two separate things. How big everything is follows the Touch mode setting. What a finger can do does not: a laptop with a touch
+// screen has the mouse and fingers in use side by side, so gestures go by what is really touching, whatever the setting says.
 const touchOn = () => document.body.classList.contains('touch');
+function fingerOn() { return document.body.classList.contains('finger'); } // the last thing used on the app was a finger
 function applyTouch() {
   const m = settings.touchMode || 'auto';
-  const on = m === 'on' || (m === 'auto' && matchMedia('(pointer: coarse) and (hover: none)').matches);
+  // 'auto' is big while the touch screen is in use (always, where there is no mouse) and goes back when the mouse is used
+  const on = m === 'on' || (m === 'auto' && (fingerOn() || matchMedia('(pointer: coarse) and (hover: none)').matches));
   document.body.classList.toggle('touch', on);
   $('#p-bigplay').innerHTML = ic(video.paused ? 'play' : 'pause');
   if (on) hideFullTip();
 }
 matchMedia('(pointer: coarse)').addEventListener?.('change', applyTouch);
-let lastTap = { t: 0, x: 0 }, tapTimer = 0, touchSeen = false;
+let lastTouch = { t: 0, x: 0, y: 0 }, layoutT = 0;
+function setFinger(on) { if (fingerOn() === on) return; document.body.classList.toggle('finger', on); if (on) hideFullTip(); }
+// sizes only change once the finger or button is up again, so nothing moves out from under it
+const layoutSoon = (ms) => { clearTimeout(layoutT); layoutT = setTimeout(applyTouch, ms); };
+window.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') { clearTimeout(layoutT); lastTouch = { t: Date.now(), x: e.clientX, y: e.clientY }; setFinger(true); } else setFinger(false);
+}, true);
+window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') layoutSoon(50); }, true);
+for (const ev of ['touchend', 'touchcancel']) window.addEventListener(ev, (e) => { lastTouch.t = Date.now(); if (!e.touches.length) layoutSoon(400); }, { capture: true, passive: true });
+window.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse' && fingerOn() && !e.buttons && (e.movementX || e.movementY) && Date.now() - lastTouch.t > 700) { setFinger(false); layoutSoon(0); }
+}, true);
+
+// Press and hold is the finger's right-click.
+let hold = null, held = false;
+const dropHold = () => { clearTimeout(hold?.timer); hold = null; };
+window.addEventListener('pointerdown', (e) => {
+  dropHold(); held = false;
+  const at = e.target;
+  if (e.pointerType !== 'touch' || !e.isPrimary || at.closest?.('input, textarea, select, [contenteditable], #pseek, #side-resizer, .mu-grip, #finger-menu')) return;
+  hold = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+    hold = null;
+    // only a hold that opened something swallows the tap that would follow, so a slow press on a button still presses it
+    held = !at.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY }));
+  }, 550) };
+}, true);
+window.addEventListener('pointermove', (e) => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 12) dropHold(); }, true);
+for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, dropHold, true);
+// the system may raise its own right-click for the same hold: one menu, whichever comes first
+window.addEventListener('contextmenu', (e) => { if (!e.isTrusted || !fingerOn()) return; if (held) { e.preventDefault(); e.stopImmediatePropagation(); } else dropHold(); }, true);
+window.addEventListener('click', (e) => { if (held && e.isTrusted) { held = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+
+// The system's pop-up menus are sized for a mouse pointer. For a finger the same items are listed in the page, with room to hit them.
+function askMenu(items) {
+  if (!fingerOn()) return api.contextMenu(items);
+  $('#finger-menu')?.dispatchEvent(new Event('dismiss'));
+  return new Promise((resolve) => {
+    const ov = document.createElement('div'); ov.id = 'finger-menu';
+    const box = ov.appendChild(document.createElement('div')); box.setAttribute('role', 'menu');
+    const done = (id) => { ov.remove(); document.removeEventListener('keydown', key, true); resolve(id); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
+    for (const it of items) {
+      if (it.type === 'separator') { box.appendChild(document.createElement('hr')); continue; }
+      const b = box.appendChild(document.createElement('button')); b.setAttribute('role', 'menuitem'); b.textContent = it.label; b.disabled = it.enabled === false;
+      if (it.checked) b.className = 'on';
+      b.onclick = () => done(String(it.id));
+    }
+    ov.onclick = (e) => { e.stopPropagation(); if (e.target === ov) done(null); };
+    ov.addEventListener('dismiss', () => done(null));
+    (document.fullscreenElement || document.body).appendChild(ov);
+    box.style.left = Math.max(8, Math.min(innerWidth - box.offsetWidth - 8, lastTouch.x - box.offsetWidth / 2)) + 'px';
+    box.style.top = Math.max(8, Math.min(innerHeight - box.offsetHeight - 8, lastTouch.y + 12)) + 'px';
+    document.addEventListener('keydown', key, true);
+  });
+}
+
+// The picture: tap to show or hide the controls, double-tap a side to jump 10 seconds, double-tap the middle for full screen.
+let lastTap = { t: 0, x: 0 }, tapTimer = 0, tapFrom = null;
 const flashSkip = (side, secs) => { const el = $('#p-skip'); el.className = side; el.innerHTML = `${ic(side === 'l' ? 'rewind' : 'forward')}<span>${secs} s</span>`; el.hidden = false; clearTimeout(el._t); el._t = setTimeout(() => (el.hidden = true), 600); };
 function touchSeek(dx) { const side = dx < 0.4 ? 'l' : dx > 0.6 ? 'r' : null; if (!side) return false; const secs = 10; video.currentTime = Math.max(0, Math.min(vdur() || 1e9, video.currentTime + (side === 'l' ? -secs : secs))); flashSkip(side, secs); return true; }
+video.addEventListener('pointerdown', (e) => { tapFrom = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null; });
 video.addEventListener('pointerup', (e) => {
-  if (e.pointerType !== 'touch' || !touchOn()) return; touchSeen = true;
+  const from = tapFrom; tapFrom = null;
+  if (!from || held || Math.hypot(e.clientX - from.x, e.clientY - from.y) > 14) return; // a hold or a swipe is not a tap
+  if (inShorts()) return void (video.paused ? video.play().catch(() => {}) : video.pause());
   const r = video.getBoundingClientRect(), dx = (e.clientX - r.left) / r.width, now = Date.now();
-  if (now - lastTap.t < 320 && Math.abs(e.clientX - lastTap.x) < 80) { clearTimeout(tapTimer); lastTap = { t: 0, x: 0 }; if (!touchSeek(dx)) toggleFs(); return; }
+  clearTimeout(tapTimer);
+  if (now - lastTap.t < 320 && Math.abs(e.clientX - lastTap.x) < 80) { lastTap = { t: 0, x: 0 }; if (!touchSeek(dx)) toggleFs(); return; }
   lastTap = { t: now, x: e.clientX };
-  tapTimer = setTimeout(() => { pbox.classList.toggle('ctl-hide'); if (!pbox.classList.contains('ctl-hide')) showBar(); }, 330); // a single tap shows or hides the controls
+  const show = pbox.classList.contains('ctl-hide'); // decided by what was on screen when it was tapped
+  tapTimer = setTimeout(() => { if (show) showBar(); else if (!video.paused) pbox.classList.add('ctl-hide'); }, 320);
 });
-// the browser's click after a touch must not also toggle play (the tap above already did what it should)
-video.addEventListener('click', (e) => { if (touchOn() && touchSeen) { e.stopImmediatePropagation(); touchSeen = false; } }, true);
+// the click and double-click the browser makes out of taps must not also pause or go full screen
+for (const ev of ['click', 'dblclick']) video.addEventListener(ev, (e) => { if (fingerOn()) e.stopImmediatePropagation(); }, true);
 $('#p-bigplay').onclick = () => (video.paused ? video.play().catch(() => {}) : video.pause());
 for (const ev of ['play', 'pause', 'emptied']) video.addEventListener(ev, () => { $('#p-bigplay').innerHTML = ic(video.paused ? 'play' : 'pause'); });
+
+// With a finger there is no hovering to bring out a volume slider: the first tap on the speaker opens it, the next one mutes.
+document.addEventListener('click', (e) => {
+  const box = e.target.closest?.('.pvol, .mu-vol'), open = document.querySelector('.pvol.open, .mu-vol.open');
+  if (open && open !== box) open.classList.remove('open');
+  if (!box || !fingerOn() || e.target.closest('input') || box.classList.contains('open')) return;
+  box.classList.add('open'); e.preventDefault(); e.stopImmediatePropagation();
+}, true);
+
+// Shorts: flick up for the next one and down for the one before, as the wheel and arrow keys do.
+let flick = null;
+$('#player-area').addEventListener('touchstart', (e) => {
+  flick = inShorts() && e.touches.length === 1 && !e.target.closest('#pbar, #p-menu, #sh-side, #sh-info, button') ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+}, { passive: true });
+$('#player-area').addEventListener('touchend', (e) => {
+  if (!flick) return; const t = e.changedTouches[0], dy = t.clientY - flick.y;
+  if (Math.abs(dy) > 60 && Math.abs(dy) > 1.5 * Math.abs(t.clientX - flick.x) && Date.now() - flick.t < 900) shortsGo(dy < 0 ? 1 : -1);
+  flick = null;
+}, { passive: true });
+
 // swipe in from the left or right edge: back or forward
 let edge = null;
-document.addEventListener('touchstart', (e) => { const t = e.touches[0]; edge = touchOn() && e.touches.length === 1 && (t.clientX < 24 || t.clientX > innerWidth - 24) ? { x: t.clientX, y: t.clientY, left: t.clientX < 24 } : null; }, { passive: true });
+document.addEventListener('touchstart', (e) => {
+  const t = e.touches[0];
+  edge = e.touches.length === 1 && !document.fullscreenElement && !e.target.closest('input, #pseek, #side-resizer, .mu-grip, #finger-menu') && (t.clientX < 24 || t.clientX > innerWidth - 24) ? { x: t.clientX, y: t.clientY, left: t.clientX < 24 } : null;
+}, { passive: true });
 document.addEventListener('touchend', (e) => { if (!edge) return; const t = e.changedTouches[0], dx = t.clientX - edge.x, dy = Math.abs(t.clientY - edge.y); if (dy < 60 && ((edge.left && dx > 90) || (!edge.left && dx < -90))) navGo(edge.left ? -1 : 1); edge = null; }, { passive: true });
+
+// Drag to reorder with a finger, by pointer events: the browser's own drag and drop is made for the mouse.
+function fingerDrag(handle, item, selector, mark, drop) {
+  handle.addEventListener('click', (e) => e.stopPropagation());
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || e.target.closest('.x')) return;
+    e.preventDefault(); e.stopPropagation();
+    const was = item.draggable; item.draggable = false; try { handle.setPointerCapture(e.pointerId); } catch {}
+    let over = null;
+    const clear = () => over?.classList.remove('drop', 'below', 'over');
+    const move = (ev) => {
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(selector), next = hit && hit !== item ? hit : null;
+      if (next === over) return; clear(); over = next; if (over) mark(over);
+    };
+    const end = (ev) => {
+      handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', end); handle.removeEventListener('pointercancel', end);
+      item.draggable = was; clear(); if (over && ev.type === 'pointerup') drop(over);
+    };
+    handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', end); handle.addEventListener('pointercancel', end);
+  });
+}
 
 // ---------- get the next video ready ----------
 // Looking a video up (yt-dlp) takes a few seconds, so it is done ahead of time: when you rest the pointer on a video for a moment,
