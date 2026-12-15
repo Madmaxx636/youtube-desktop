@@ -28,12 +28,12 @@
   const api = window.api, $ = (s, r = document) => r.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-  const say = (m) => { try { toast(m); } catch {} };
+  const say = (m, ms) => { try { toast(m, ms); } catch {} };
   const signed = () => { try { return !!signedIn(); } catch { return false; } };
 
   const M = { on: false, tab: 'home', stack: [], queue: [], idx: -1, now: null, shuffle: false, repeat: 'off', radio: false, panel: '', token: 0, rating: '' };
   const audio = new Audio(); audio.preload = 'auto';
-  let root, pageEl, barEl, panelEl, loadSeq = 0;
+  let root, pageEl, barEl, panelEl, loadSeq = 0, fails = 0;
 
   const thumb = (u) => (u ? `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.classList.add('noimg')">` : '<img class="noimg" alt="">');
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -327,8 +327,17 @@
     try {
       const s = await api.stream(t.id, 'audio', false, false, {});
       if (my !== loadSeq) return;
-      audio.src = s.audio || s.video; await audio.play();
-    } catch (e) { if (my === loadSeq) { say('Could not play “' + t.title + '”: ' + (e.message || e)); setTimeout(() => { if (my === loadSeq) next(true); }, 1200); } return; }
+      audio.src = s.audio || s.video; await audio.play(); fails = 0;
+    } catch (e) {
+      if (my === loadSeq) {
+        fails++;
+        const why = String(e.message || e), line = (why.split('\n').find((l) => /^ERROR/.test(l)) || why.split('\n')[0]).slice(0, 180);
+        // a few in a row mean the problem is not this song: stop going through the queue and say what is wrong
+        say('Could not play “' + t.title + '”: ' + line + (fails >= 3 ? ' (Several songs in a row failed. Settings → Video & audio → Check and repair may help.)' : ''), fails >= 3 ? 12000 : 4000);
+        if (fails < 3) setTimeout(() => { if (my === loadSeq) next(true); }, 1200);
+      }
+      return;
+    }
     meta(t); extend(t); if (M.panel) panel(M.panel);
   }
   async function extend(t) {   // keep the queue filled with YouTube Music's own radio for the song

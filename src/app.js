@@ -1685,7 +1685,14 @@ function audioFailed(why) {
   const now = Date.now(); if (now - audioFix.t > 60000) audioFix.n = 0;
   audioFix.t = now; audioFix.n++; mlog('sound failed:', why, '(try', audioFix.n + ')');
   if (audioFix.n <= 2) swapAudio(audioUrl, video.currentTime); // first a fresh element for the same address
-  else reconnect('sound: ' + why); // then look the address up again
+  else if (!reconnect('sound: ' + why)) soundGaveUp(); // then look the address up again
+}
+// Every try failed: say so, instead of leaving a picture with no sound and no explanation.
+let soundTold = '';
+function soundGaveUp() {
+  if (!current || soundTold === current.id || (isFinite(video.duration) && video.currentTime >= video.duration - 5)) return;
+  soundTold = current.id; mlog('sound gave up for good');
+  toast('The sound for this video could not be loaded, so it plays without it. Settings → Video & audio → Check and repair may fix that.', 12000);
 }
 function syncAudio(hard) {
   if (!audioActive) return;

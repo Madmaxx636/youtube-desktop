@@ -18,7 +18,7 @@ Builds are on the Releases page, with SHA-256 checksums in `SHA256SUMS`:
     npm install
     npm start
 
-Requires `yt-dlp` and `ffmpeg`. Keep yt-dlp current: YouTube breaks old builds. The app prefers `~/.local/bin/yt-dlp` over the system one.
+Requires `yt-dlp` and `ffmpeg`. Keep yt-dlp current: YouTube breaks old builds. The app prefers `~/.local/bin/yt-dlp` over the system one. On Linux, Settings, Video & audio, Update yt-dlp now installs the official build there if the system's copy is the one in use.
 
 ## Features
 

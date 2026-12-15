@@ -43,7 +43,7 @@ let playerPlaying = false;
 // Prefer a user-installed, up-to-date yt-dlp: distro packages go stale and YouTube breaks them.
 const localYtdlp = path.join(require('os').homedir(), '.local', 'bin', 'yt-dlp');
 const bundledYtdlp = path.join(process.resourcesPath || '', 'yt-dlp.exe'); // shipped inside the Windows build
-const YTDLP = process.platform === 'win32' && fs.existsSync(bundledYtdlp) ? bundledYtdlp : fs.existsSync(localYtdlp) ? localYtdlp : 'yt-dlp';
+let YTDLP = process.platform === 'win32' && fs.existsSync(bundledYtdlp) ? bundledYtdlp : fs.existsSync(localYtdlp) ? localYtdlp : 'yt-dlp';
 let quitting = false;
 
 const store = {
@@ -349,6 +349,37 @@ function ytdlp(args) {
 }
 
 
+// Where yt-dlp is being run from, in words (for the repair page).
+function ytdlpWhere() {
+  if (YTDLP === localYtdlp) return '~/.local/bin/yt-dlp';
+  if (path.isAbsolute(YTDLP)) return YTDLP;
+  for (const d of String(process.env.PATH || '').split(path.delimiter)) { const f = path.join(d, YTDLP); try { fs.accessSync(f, fs.constants.X_OK); return f; } catch {} }
+  return 'not found';
+}
+// Linux: the app can only update a copy that can replace itself (~/.local/bin). A copy from the package manager is old and read only, so
+// the official build is installed in ~/.local/bin instead, which this app prefers over the system one. The download is checked against the
+// checksum the yt-dlp project publishes with it, and has to start, before it replaces anything. (Tests may point the address at a local server.)
+const ytdlpBase = () => (HIDDEN && process.env.YT_TEST_YTDLP_BASE) || 'https://github.com/yt-dlp/yt-dlp/releases/latest/download';
+async function installYtdlp() {
+  const asset = process.arch === 'x64' ? 'yt-dlp_linux' : process.arch === 'arm64' ? 'yt-dlp_linux_aarch64' : null;
+  if (!asset) throw new Error('there is no official yt-dlp build for this kind of computer (' + process.arch + ')');
+  const get = async (name) => {
+    const url = `${ytdlpBase()}/${name}`, signal = () => AbortSignal.timeout(180000);
+    let r; try { r = await fetch(url, { redirect: 'follow', signal: signal() }); } catch { r = await require('electron').net.fetch(url, { redirect: 'follow' }); }
+    if (!r.ok) throw new Error(`${name}: ${r.status}`);
+    return Buffer.from(await r.arrayBuffer());
+  };
+  const [bin, sums] = await Promise.all([get(asset), get('SHA2-256SUMS')]);
+  const want = sums.toString().split('\n').map((l) => l.trim().split(/\s+/)).find((p) => p[1] === asset || p[1] === '*' + asset)?.[0];
+  if (!want || want !== crypto.createHash('sha256').update(bin).digest('hex')) throw new Error('the download did not match its published checksum, so it was thrown away');
+  fs.mkdirSync(path.dirname(localYtdlp), { recursive: true });
+  const tmp = localYtdlp + '.new'; fs.writeFileSync(tmp, bin, { mode: 0o755 });
+  const ver = await new Promise((res) => execFile(tmp, ['--version'], { timeout: 20000 }, (e, o) => res(e ? '' : o.trim())));
+  if (!ver) { fs.rmSync(tmp, { force: true }); throw new Error('the download would not start on this computer'); }
+  fs.renameSync(tmp, localYtdlp); YTDLP = localYtdlp; resolveCache.clear();
+  return ver;
+}
+
 // ---------- settings-driven yt-dlp options ----------
 const DEF = {
   quality: 'auto', fps: 0, codec: 'auto', maxVideoBitrate: 0, audioCodec: 'auto', maxAudioBitrate: 0,
@@ -553,7 +584,11 @@ async function fetchChunk(st, ci, entry, hi) {
         if (buf.length !== b - a + 1) throw new Error('short read');
         if (HIDDEN) (globalThis.__chunkLog ||= []).push([st.mime.slice(0, 1), ci, hi ? 'hi' : 'lo', t1 - t0, Date.now() - t1, Date.now()]); // test mode only
         return buf;
-      } catch (e) { if (e.name === 'AbortError' || tries >= 2) throw e; await new Promise((r) => setTimeout(r, 300 * (tries + 1))); }
+      } catch (e) {
+        if (e.name === 'AbortError') throw e;
+        if (tries >= 2) { if (!st.warned) { st.warned = true; dlog('warn', `stream: a ${st.mime.split('/')[0]} part could not be downloaded (${e.message})`); } throw e; } // said once for each stream, so Check and repair can show it
+        await new Promise((r) => setTimeout(r, 300 * (tries + 1)));
+      }
     }
   } finally { releaseSlot(entry); }
 }
@@ -1171,6 +1206,7 @@ const handlers = {
   },
   async 'yt:stream'(id, quality, forceProxy, safe, perf) {
     checkId(id);
+    if (HIDDEN && process.env.YT_TEST_NOSTREAM) throw new Error('ERROR: [youtube] test: Requested format is not available. Use --list-formats for a list of available formats');
     // YouTube no longer serves combined streams, so resolve separate video and audio URLs.
     const c = cfg();
     const q = quality || c.quality || 'auto';
@@ -1480,8 +1516,8 @@ const handlers = {
     else {
       const latest = await timed(async () => { const r = await fetch('https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest', { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'youtube-desktop' } }); if (!r.ok) throw new Error('GitHub answered ' + r.status); return String((await r.json()).tag_name || ''); });
       const norm = (v) => String(v).replace(/^v/, '').split('.').map((n) => n.padStart(4, '0')).join('.');
-      if (latest.ok && latest.v && norm(latest.v) > norm(ver)) add('ytdlp', 'Video engine (yt-dlp)', 'warn', `yt-dlp ${ver} is out of date (newest: ${latest.v}). YouTube changes often, and an old copy stops finding videos.`, { id: 'updateYtdlp', label: 'Update yt-dlp' });
-      else add('ytdlp', 'Video engine (yt-dlp)', 'ok', `yt-dlp ${ver}` + (latest.ok ? ', the newest version.' : ' (could not check for a newer one).'));
+      if (latest.ok && latest.v && norm(latest.v) > norm(ver)) add('ytdlp', 'Video engine (yt-dlp)', 'warn', `yt-dlp ${ver} (${ytdlpWhere()}) is out of date (newest: ${latest.v}). YouTube changes often, and an old copy stops finding videos or their sound.`, { id: 'updateYtdlp', label: 'Update yt-dlp' });
+      else add('ytdlp', 'Video engine (yt-dlp)', 'ok', `yt-dlp ${ver} (${ytdlpWhere()})` + (latest.ok ? ', the newest version.' : ' (could not check for a newer one).'));
     }
     // 5. The app itself
     const u = await checkUpdate(false);
@@ -1507,6 +1543,10 @@ const handlers = {
   },
   async 'app:updateYtdlp'() {
     const before = await new Promise((res) => execFile(YTDLP, ['--version'], { timeout: 8000 }, (e, o) => res(e ? '?' : o.trim())));
+    if (process.platform === 'linux' && YTDLP !== localYtdlp) { // a copy from the package manager (or none): it cannot update itself, so install the official one
+      let v; try { v = await installYtdlp(); } catch (e) { throw new Error('Could not install yt-dlp: ' + (e.message || e)); }
+      return `Installed yt-dlp ${v} in ~/.local/bin, and the app uses it from now on.` + (before !== '?' ? ` (The system's copy, ${before}, is left as it was.)` : '');
+    }
     const out = await new Promise((res) => execFile(YTDLP, ['-U'], { timeout: 120000 }, (e, o, se) => res((o || '') + (se || '') + (e && !o ? e.message : ''))));
     const after = await new Promise((res) => execFile(YTDLP, ['--version'], { timeout: 8000 }, (e, o) => res(e ? '?' : o.trim())));
     resolveCache.clear();

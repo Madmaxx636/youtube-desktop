@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Linux: "Update yt-dlp now" (and the fix offered by Check and repair) now installs the official yt-dlp in ~/.local/bin when the copy in use comes from the package manager, or there is none. Before, it only said to do that yourself. The download is checked against the checksum the yt-dlp project publishes, and has to start, before it is used. Check and repair also says which yt-dlp copy the app is running.
+- A video whose sound cannot be loaded now says so on screen and points to Check and repair, instead of playing without sound and saying nothing.
+- Music no longer skips through the whole queue when songs will not play: after three in a row it stops and keeps the reason on screen.
+- When a part of a video or song cannot be downloaded, that is now noted in the log, so Check and repair shows it under "Recent problems".
+
 ## 0.18.0
 
 - Touch screens: what a finger can do no longer depends on the Touch mode setting, so it all works on a laptop with a touch screen and a touchpad. Press and hold on a video, song, album, playlist or the player opens its menu. With a finger, menus show as a large list instead of the small system pop-up.
