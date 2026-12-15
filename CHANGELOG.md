@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.0
 
 - Touch screens: what a finger can do no longer depends on the Touch mode setting, so it all works on a laptop with a touch screen and a touchpad. Press and hold on a video, song, album, playlist or the player opens its menu. With a finger, menus show as a large list instead of the small system pop-up.
 - Tapping the video shows or hides the controls, with a play/pause button in the middle. Double-tap the left or right to jump 10 seconds, the middle for full screen. In Shorts, flick up or down to move and tap to pause.
