@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.2
 
 - Fixed: videos and songs with surround sound had no sound on Linux (Music seemed to do nothing). For those, YouTube also offers Dolby tracks (AC-3 and E-AC-3) with the highest bitrate, and the app picked one by bitrate, but the player cannot decode them. The sound is now chosen from AAC and Opus only, stereo first, and the TV lookup does the same. Shorts and plain videos were never affected, which is why they kept playing.
 - If a sound format still cannot be played, the player now notices at once and asks for another format for that video or song, with the picture unchanged. Before, it retried the same address and used up all its tries within three seconds.
