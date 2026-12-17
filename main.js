@@ -409,12 +409,18 @@ const sortArgs = (c) => {
 };
 // A specific audio language (say "es") is asked for first; if the video has no such track the normal pick is used.
 const audioLangFilter = (c) => (/^[a-z]{2,3}(-[A-Za-z0-9]+)?$/.test(c.audioLang || '') ? `[language^=${c.audioLang}]` : '');
+// The player can only decode AAC and Opus. A video with surround sound also offers Dolby tracks (AC-3 and E-AC-3), and those carry the
+// highest bitrate, so picking by bitrate landed on one and the sound failed: "audio element error 4, no supported streams" (Linux has no
+// Dolby decoder). Stereo goes first, as the TV lookup already did: the 5.1 track plays no better on a computer's speakers.
+const PLAYABLE_AUDIO = "[acodec~='^(mp4a|opus)']", STEREO = '[audio_channels<=?2]';
 function streamFormat(quality, c, perf = {}) {
+  if (HIDDEN && process.env.YT_TEST_BADPICK && !(perf.avoid || []).length) return quality === 'audio' ? 'ba' : 'bv*+ba/b';   // test switch: the pick that was made before, highest bitrate whatever the codec
   const abrCap = perf.data ? Math.min(num(c.maxAudioBitrate) || 999, 96) : num(c.maxAudioBitrate);
   const abr = abrCap && abrCap < 999 ? `[abr<=${abrCap}]` : '';
-  const ac = acodecFilter(c.audioCodec);
+  const ac = acodecFilter(c.audioCodec) || PLAYABLE_AUDIO;   // the codec chosen in Settings, otherwise any the player can play
   const lf = audioLangFilter(c);
-  if (quality === 'audio') return [lf && `ba${lf}${ac}${abr}`, `ba${ac}${abr}`, `ba${abr}`, 'ba'].filter(Boolean).join('/');
+  const no = (perf.avoid || []).map((i) => `[format_id!^=${i}]`).join('');   // sound formats the player already failed on for this video
+  if (quality === 'audio') return [lf && `ba${lf}${ac}${STEREO}${abr}${no}`, `ba${ac}${STEREO}${abr}${no}`, `ba${ac}${abr}${no}`, `ba${PLAYABLE_AUDIO}${no}`, `ba${abr}${no}`, `ba${no}`].filter(Boolean).filter((f, i, all) => all.indexOf(f) === i).join('/');
   let cap = quality === 'best' || quality === 'auto' ? 0 : num(quality) || 0; // 'auto' now means the highest the video offers
   // Data saver and power saving cap the picture size (and so prefer H.264 below, which most devices decode in hardware).
   const lim = Math.min(perf.data ? num(c.dataSaverRes) || 480 : Infinity, perf.power ? num(c.powerRes) || 720 : Infinity);
@@ -424,7 +430,8 @@ function streamFormat(quality, c, perf = {}) {
   const br = num(c.maxVideoBitrate) ? `[tbr<=${num(c.maxVideoBitrate)}]` : '';
   // "auto" prefers H.264 up to 1080p (best hardware decoding); above that YouTube only offers VP9/AV1.
   const vc = c.codec === 'auto' ? (cap && cap <= 1080 ? vcodecFilter('avc1') : '') : vcodecFilter(c.codec);
-  return [lf && `bv*${h}${fps}${br}${vc}+ba${lf}${ac}${abr}`, `bv*${h}${fps}${br}${vc}+ba${ac}${abr}`, `bv*${h}${fps}${br}+ba${abr}`, `bv*${h}${fps}+ba`, `bv*${h}+ba`, `b${h}`].filter(Boolean).join('/');
+  // strictest first; a plain combined stream comes before a sound the player cannot play (a picture without sound is the last resort)
+  return [lf && `bv*${h}${fps}${br}${vc}+ba${lf}${ac}${STEREO}${abr}${no}`, `bv*${h}${fps}${br}${vc}+ba${ac}${STEREO}${abr}${no}`, `bv*${h}${fps}${br}${vc}+ba${ac}${abr}${no}`, `bv*${h}${fps}${br}+ba${PLAYABLE_AUDIO}${abr}${no}`, `bv*${h}${fps}+ba${PLAYABLE_AUDIO}${no}`, `bv*${h}+ba${PLAYABLE_AUDIO}${no}`, `b${h}`, `bv*${h}+ba${no}`].filter(Boolean).filter((f, i, all) => all.indexOf(f) === i).join('/');
 }
 function downloadFormat(kind, o, c) {
   const cap = num(o.height ?? c.dlMaxHeight), h = cap ? `[height<=${cap}]` : '';
@@ -911,13 +918,13 @@ function videoInfo(id) {
   p.catch(() => infoCache.delete(id));
   return p;
 }
-const resolveKey = (id, q, c, perf, safe) => JSON.stringify([id, q, c.codec, c.fps, c.maxBitrate, c.audioLang, c.audioCodec, c.maxVideoBitrate, c.maxAudioBitrate, c.dataSaverRes, c.powerRes, !!perf.data, !!perf.power, !!safe]);
+const resolveKey = (id, q, c, perf, safe) => JSON.stringify([id, q, c.codec, c.fps, c.maxBitrate, c.audioLang, c.audioCodec, c.maxVideoBitrate, c.maxAudioBitrate, c.dataSaverRes, c.powerRes, !!perf.data, !!perf.power, !!safe, (perf.avoid || []).join('.')]);
 // `fallbacks` (the real stream request, not a look-ahead): when yt-dlp is turned away, try the signed-in TV lookup (SmartTube's way, see
 // tvstream.js), then the plain 360p stream, and say what to do if nothing works.
 function resolveVideo(id, quality, perf, safe, fallbacks) {
   const c = cfg(), q = quality || c.quality || 'auto';
   const skip = new Set(perf?.skip || []);   // ways of finding this video that just failed to play it
-  perf = { data: !!perf?.data, power: !!perf?.power };
+  perf = { data: !!perf?.data, power: !!perf?.power, avoid: perf?.avoid || [] };
   const key = resolveKey(id, q, c, perf, safe) + [...skip].join(), hit = resolveCache.get(key);
   if (hit && Date.now() - hit.at < 25 * 60 * 1000) return hit.p;
   const args = ['-g', '-f', streamFormat(q, c, perf), ...(safe || perf.data || perf.power ? [] : sortArgs(c)), '--no-playlist', `https://www.youtube.com/watch?v=${id}`];
@@ -1210,14 +1217,18 @@ const handlers = {
     // YouTube no longer serves combined streams, so resolve separate video and audio URLs.
     const c = cfg();
     const q = quality || c.quality || 'auto';
-    perfNow = perf = { data: !!perf?.data, power: !!perf?.power, skip: Array.isArray(perf?.skip) ? perf.skip.slice(0, 3) : [] };
+    perfNow = { data: !!perf?.data, power: !!perf?.power };
+    // avoid: sound formats (itags) the player could not play for this video, so the lookup picks another one
+    perf = { ...perfNow, skip: Array.isArray(perf?.skip) ? perf.skip.slice(0, 3) : [], avoid: Array.isArray(perf?.avoid) ? perf.avoid.map(String).filter((s) => /^\d{1,4}$/.test(s)).slice(0, 6) : [] };
     retireStreams(); // the video before this one stops downloading ahead
     const r = await resolveVideo(id, q, perf, safe, true), lines = r.lines;
     const force = forceProxy || (c.stableAudio && c.stableAudio !== 'off') || +c.volumeBoost > 0;
     const px = async (u, i) => (r.warm && takeWarm(r.warm[i])) || proxied(u, force, false, r.ua);
     const lim = !!r.limited, via = r.via || '';   // limited: YouTube asked for a sign-in, so this is the plain 360p stream; via 'signin': looked up through the account
-    if (q === 'audio') return { video: null, audio: await px(lines[0], 0), limited: lim, via };
-    return lines.length > 1 ? { video: await px(lines[0], 0), audio: await px(lines[1], 1), limited: lim, via } : { video: await px(lines[0], 0), audio: null, limited: lim, via };
+    // what was picked, for the playback log (format number, kind, which YouTube client; nothing that identifies the address)
+    const info = (u) => { try { const p = new URL(u).searchParams; return { itag: p.get('itag') || '', mime: p.get('mime') || '', client: p.get('c') || '' }; } catch { return {}; } };
+    if (q === 'audio') return { video: null, audio: await px(lines[0], 0), limited: lim, via, info: { audio: info(lines[0]) } };
+    return lines.length > 1 ? { video: await px(lines[0], 0), audio: await px(lines[1], 1), limited: lim, via, info: { video: info(lines[0]), audio: info(lines[1]) } } : { video: await px(lines[0], 0), audio: null, limited: lim, via, info: { video: info(lines[0]) } };
   },
   'yt:download'(id, kind, opts) {
     checkId(id);

@@ -33,7 +33,7 @@
 
   const M = { on: false, tab: 'home', stack: [], queue: [], idx: -1, now: null, shuffle: false, repeat: 'off', radio: false, panel: '', token: 0, rating: '' };
   const audio = new Audio(); audio.preload = 'auto';
-  let root, pageEl, barEl, panelEl, loadSeq = 0, fails = 0;
+  let root, pageEl, barEl, panelEl, loadSeq = 0, fails = 0, avoid = { id: "", list: [] };   // avoid: sound formats (itags) that could not be played for the song now starting
 
   const thumb = (u) => (u ? `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.classList.add('noimg')">` : '<img class="noimg" alt="">');
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -325,9 +325,18 @@
     const rec = store.get('mu.recent', []).filter((x) => x.id !== t.id); rec.unshift({ kind: 'song', id: t.id, title: t.title, sub: t.sub, thumb: t.thumb }); store.set('mu.recent', rec.slice(0, 40));
     paintStage();
     try {
-      const s = await api.stream(t.id, 'audio', false, false, {});
+      if (avoid.id !== t.id) avoid = { id: t.id, list: [] };
+      const s = await api.stream(t.id, 'audio', false, false, { avoid: avoid.list.slice() });
       if (my !== loadSeq) return;
-      audio.src = s.audio || s.video; await audio.play(); fails = 0;
+      const itag = s.info?.audio?.itag;
+      audio.src = s.audio || s.video;
+      try { await audio.play(); }
+      catch (pe) {
+        // This sound format cannot be played here (the Dolby tracks of surround songs): ask for another format, a few times, before giving up on the song.
+        if (my === loadSeq && pe && pe.name === 'NotSupportedError' && itag && avoid.list.length < 4 && !avoid.list.includes(itag)) { avoid.list.push(itag); return start(); }
+        throw pe;
+      }
+      fails = 0;
     } catch (e) {
       if (my === loadSeq) {
         fails++;
@@ -454,7 +463,7 @@
     if (isFinite(d) && d > 0) { const r = $('#mu-prog input', barEl); if (document.activeElement !== r) r.value = Math.round((c / d) * 1000); r.style.setProperty('--p', (c / d) * 100 + '%'); }
   }
   audio.addEventListener('timeupdate', tick); audio.addEventListener('play', paintBar); audio.addEventListener('pause', paintBar); audio.addEventListener('ended', () => next(true));
-  audio.addEventListener('error', () => { if (M.now && audio.src) { /* a dead stream: ask again once */ if (!audio._retried) { audio._retried = true; const at = audio.currentTime; start().then(() => { audio.currentTime = at; }); } } });
+  audio.addEventListener('error', () => { if (audio.error && audio.error.code === 4 && /not.?supported|no supported streams/i.test(audio.error.message || '')) return; /* a format that cannot be played: start() asks for another one */ if (M.now && audio.src) { /* a dead stream: ask again once */ if (!audio._retried) { audio._retried = true; const at = audio.currentTime; start().then(() => { audio.currentTime = at; }); } } });
   audio.addEventListener('playing', () => { audio._retried = false; });
 
   // The big artwork on the left of the now-playing page.
@@ -598,6 +607,6 @@
     if (store.get('mu.on', false)) enter();
   }
   const media = (c) => { if (!M.on || !M.now) return false; if (c === 'toggle') toggle(); else if (c === 'next') next(false); else if (c === 'prev') prev(); else return false; return true; };
-  window.musicMode = { toggle: toggleMode, enter, leave, active: () => M.on, media };
+  window.musicMode = { toggle: toggleMode, enter, leave, active: () => M.on, media, state: () => ({ paused: audio.paused, t: audio.currentTime, err: audio.error ? audio.error.code : 0, src: !!audio.src }), play: (id, title) => playList([{ id, title: title || id, sub: '', thumb: '' }], 0) };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

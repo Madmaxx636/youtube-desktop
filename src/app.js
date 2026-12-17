@@ -175,7 +175,12 @@ const ACTIONS = {
   copyDevLog() { const t = $('#dev-log')?.innerText; api.copy(t || ''); toast('Log copied'); },
   async clearDevLog() { devBuf.length = 0; mainLogT = 0; await api.devLogClear(); paintLogView(true); },
   async devOff() { await save({ devMode: false, devVerbose: false }); sTab = 'about'; renderSettings(); toast('Developer options off'); },
-  copyMediaLog() { api.copy(mlogBuf.length ? mlogBuf.join('\n') : 'Nothing has gone wrong with the sound or the stream since the app started.'); toast('Playback log copied'); },
+  copyMediaLog() {
+    // a first line saying what this player can decode, since "no supported streams" depends on the build
+    const can = (t) => audio.canPlayType(t) || 'no', ua = (navigator.userAgent.match(/(YouTube Desktop|youtube-desktop)\/[\d.]+|Electron\/[\d.]+/g) || []).join(' ');
+    const head = `${ua} · can play: AAC ${can('audio/mp4; codecs="mp4a.40.2"')}, Opus ${can('audio/webm; codecs="opus"')}, AC-3 ${can('audio/mp4; codecs="ac-3"')}, E-AC-3 ${can('audio/mp4; codecs="ec-3"')}`;
+    api.copy(head + '\n' + (mlogBuf.length ? mlogBuf.join('\n') : 'Nothing has gone wrong with the sound or the stream since the app started.')); toast('Playback log copied');
+  },
   async testNotify() { const ok = await api.notify('test', 'YouTube Desktop', 'This is how a notification looks.'); if (!ok) toast('Notifications are switched off.'); },
   async checkUpdate() { toast('Checking for updates…'); const u = await api.updateCheck(); if (u.status === 'none') toast(`You have the latest version (${u.current}).`); else if (u.status === 'error') toast('Could not check: ' + u.error); },
   openDownloads: () => api.openDownloads(),
@@ -1642,30 +1647,37 @@ function setSpeed(s) {
 // once the picture is really moving, small drifts are corrected by nudging the speed a little, and only a big gap is a jump.
 function newAudio() {
   const a = new Audio(); a.preload = 'auto'; a.crossOrigin = 'anonymous';
-  a.addEventListener('error', () => { if (a === audio && audioActive && audioUrl) { mlog('audio element error', a.error ? a.error.code : '?'); audioFailed('error'); } });
+  a.addEventListener('error', () => { if (a === audio && audioActive && audioUrl) { mlog('audio element error', a.error ? a.error.code : '?'); audioFailed('error', a.error && a.error.code); } });
   return a;
 }
 let audio = newAudio(), audioUrl = '';
+// The sound stream now loaded ({itag, mime, client}), and the sound formats (itags) that could not be played for this video.
+let audioInfo = null, audioAvoid = [], avoidFor = '';
 let audioActive = false, audioGo = false, audioArm = null, loadSeq = 0, lastHardSeek = 0;
 // A short record of anything that went wrong with the sound or the stream (Settings, Video & audio, "Copy the playback log").
 const mlogBuf = [];
-function mlog(...a) { const m = a.join(' '); dlog(/fail|error|dead|stuck|lost|reconnect|restart|stall|drop|cannot|could not|gave up|replac/i.test(m) ? 'warn' : 'info', 'playback:', ...a); mlogBuf.push(new Date().toTimeString().slice(0, 8) + ' ' + a.join(' ')); if (mlogBuf.length > 80) mlogBuf.shift(); }
+function mlog(...a) { const m = a.join(' '); dlog(/fail|error|dead|stuck|lost|reconnect|restart|stall|drop|cannot|could not|gave up|replac/i.test(m) ? 'warn' : 'info', 'playback:', ...a); mlogBuf.push(new Date().toTimeString().slice(0, 8) + ' ' + a.join(' ')); if (mlogBuf.length > 120) mlogBuf.shift(); }
 // The stream itself dropped (an address that expired, the cache entry gone, a network error): look the video up again and carry on from the
 // same spot. A few tries, then give up rather than loop.
 const reconnects = { n: 0, t: 0, skip: [], timer: 0, via: '' };
-function reconnect(why) {
+// soundOnly: only the sound format is the problem, so the picture keeps being looked up the usual way (and the sort is not loosened).
+function reconnect(why, soundOnly) {
   if (!current) return false;
   // A stream that gives out in the last seconds is simply the end: reloading would start the video again.
   if (isFinite(video.duration) && video.duration > 30 && video.currentTime >= video.duration - 5) { mlog('failed at the very end:', why); video.dispatchEvent(new Event('ended')); return false; }
   const now = Date.now(); if (now - reconnects.t > 120000) { reconnects.n = 0; reconnects.skip = []; }
   if (reconnects.n >= 4) { mlog('reconnect refused (too many in a row):', why); return false; }
-  reconnects.n++; reconnects.t = now; mlog('reconnect:', why); toast('Reconnecting…');
+  reconnects.n++; reconnects.t = now; mlog('reconnect:', why); toast(soundOnly ? 'Looking for another sound format…' : 'Reconnecting…');
   // from the second try on, skip the highest-bitrate pick in case that is what the player cannot handle
   // when it never got going, or failed twice, find the video another way; and wait a little longer before each further try
-  if ((video.currentTime < 3 || reconnects.n >= 2) && reconnects.via && !reconnects.skip.includes(reconnects.via)) reconnects.skip.push(reconnects.via);
-  const id = current.id, at = video.currentTime || 0, safe = reconnects.n >= 2;
+  if (!soundOnly && (video.currentTime < 3 || reconnects.n >= 2) && reconnects.via && !reconnects.skip.includes(reconnects.via)) reconnects.skip.push(reconnects.via);
+  const id = current.id, at = video.currentTime || 0, safe = !soundOnly && reconnects.n >= 2;
   clearTimeout(reconnects.timer);
-  reconnects.timer = setTimeout(() => { if (current?.id === id) loadStream(id, settings.quality || 'auto', at, safe).catch(() => {}); }, (reconnects.n - 1) * 1500);
+  reconnects.timer = setTimeout(() => {
+    if (current?.id !== id) return;
+    // (this used to fail without a word; the reason is what a bug report needs)
+    loadStream(id, settings.quality || 'auto', at, safe).catch((e) => { mlog('lookup failed:', String(e?.message || e).split('\n').find((l) => /^ERROR/.test(l))?.slice(0, 160) || String(e?.message || e).split('\n')[0].slice(0, 160)); if (soundOnly) soundGaveUp(); });
+  }, soundOnly ? 0 : (reconnects.n - 1) * 1500);
   return true;
 }
 // A new <audio> element for the same address (the old one may be stuck after an error) that joins the video where it is.
@@ -1680,10 +1692,21 @@ function swapAudio(src, t) {
   audioGo = false; audioArm = null; if (!video.paused) armAudio();
 }
 const audioFix = { n: 0, t: 0 };
-function audioFailed(why) {
-  if (!audioActive || !current) return;
+function audioFailed(why, code) {
+  if (!audioActive || !current || audio._dead) return;
+  // One report for each element. The watchdog looks at the same dead element every second, and without this every retry was used up within
+  // three seconds, before the new lookup had even finished.
+  audio._dead = true;
   const now = Date.now(); if (now - audioFix.t > 60000) audioFix.n = 0;
-  audioFix.t = now; audioFix.n++; mlog('sound failed:', why, '(try', audioFix.n + ')');
+  audioFix.t = now; audioFix.n++;
+  const e = audio.error, msg = (e && e.message) || '';
+  mlog('sound failed:', why, '(try', audioFix.n + ')', msg ? '[' + msg.slice(0, 110) + ']' : '', audioInfo ? `(format ${audioInfo.itag} ${audioInfo.mime} from ${audioInfo.client || '?'})` : '');
+  // "No supported streams": this format cannot be played here (a Dolby track, say), so the same address never will. Ask for another format.
+  if (code === 4 && /not.?supported|no supported streams/i.test(msg) && audioInfo?.itag && audioAvoid.length < 4) {
+    if (!audioAvoid.includes(audioInfo.itag)) audioAvoid.push(audioInfo.itag);
+    if (!reconnect('sound format ' + audioInfo.itag + ' cannot be played', true)) soundGaveUp();
+    return;
+  }
   if (audioFix.n <= 2) swapAudio(audioUrl, video.currentTime); // first a fresh element for the same address
   else if (!reconnect('sound: ' + why)) soundGaveUp(); // then look the address up again
 }
@@ -1726,7 +1749,7 @@ setInterval(() => {
   const playing = !video.paused && !video.ended && !video.seeking && video.readyState >= 3;
   if (sa.ctx && sa.ctx.state !== 'running' && !video.paused) sa.ctx.resume().catch(() => {});
   if (!audioActive || !playing) { wd.stall = 0; wd.v = video.currentTime; wd.a = audio.currentTime; return; }
-  if (audio.error) { audioFailed('error state'); return; }
+  if (audio.error) { audioFailed('error state', audio.error.code); return; }
   if (audio.ended || (isFinite(audio.duration) && video.currentTime >= audio.duration - 0.3)) { wd.stall = 0; wd.v = video.currentTime; wd.a = audio.currentTime; return; } // the sound simply ends a little before the picture
   if (audioArm && Date.now() - audioArm.at > 3000) { audioArm = null; audioGo = true; audio.currentTime = video.currentTime; syncAudio(false); audio.play().catch(() => {}); } // never started: start it now
   else if (!audioGo && !audioArm) armAudio(); // the sound clock was lost: start it again
@@ -1742,15 +1765,18 @@ document.addEventListener('visibilitychange', () => { if (sa.ctx && sa.ctx.state
 function resetMedia() {
   stopAudioClock();
   video.pause(); video.removeAttribute('src'); video.load();
-  audio.removeAttribute('src'); audio.load(); audioActive = false;
+  audio.removeAttribute('src'); audio.load(); audioActive = false; audio._dead = false;
 }
 const mediaReady = (el) => (el.readyState >= 3 ? Promise.resolve() : new Promise((r) => el.addEventListener('canplay', r, { once: true })));
 // Opens the stream for the current video. Playback starts once picture and sound are both ready (or after a few seconds regardless),
 // at the right position from the start, so there is no black flash and no replay of the first seconds.
 async function loadStream(id, quality, startAt, safe) {
   const my = ++loadSeq;
-  const s = await api.stream(id, quality, !!sa.ctx || (settings.stableAudio || 'off') !== 'off' || +settings.volumeBoost > 0, !!safe, { data: perf.data, power: perf.power, skip: reconnects.skip.slice() });
+  if (avoidFor !== id) { avoidFor = id; audioAvoid = []; }
+  const s = await api.stream(id, quality, !!sa.ctx || (settings.stableAudio || 'off') !== 'off' || +settings.volumeBoost > 0, !!safe, { data: perf.data, power: perf.power, skip: reconnects.skip.slice(), avoid: audioAvoid.slice() });
   reconnects.via = s.via || 'ytdlp';
+  audioInfo = s.audio && s.info ? s.info.audio || null : null;
+  if (s.info) { const d = (x) => (x ? `${x.itag || '?'} ${x.mime || ''} ${x.client || ''}`.trim() : 'none'); mlog('stream: picture', d(s.info.video), '· sound', d(s.info.audio), '· via', s.via || 'ytdlp', audioAvoid.length ? '· avoiding ' + audioAvoid.join(',') : ''); }
   if (s.via === 'signin' && !sessionStorage.getItem('signinNote')) { sessionStorage.setItem('signinNote', '1'); toast('YouTube turned this computer\'s lookup away, so this video was looked up through your sign-in.', 7000); }
   if (s.limited && current?.id === id) toast('YouTube asked for a sign-in, so this plays at 360p. For full quality choose your browser under Settings, Video & audio, Sign-in cookies.', 9000);
   if (my !== loadSeq || !current || current.id !== id) return; // another video was opened while this one was being looked up

@@ -215,6 +215,9 @@ module.exports = function createTvStream({ authed, electron, cfg, dlog = () => {
     if (acodec) { const a = audios.filter((f) => acodec.test(codecOf(f))); if (a.length) audios = a; }
     const abrCap = perf.data ? Math.min(num(c.maxAudioBitrate) || 999, 96) : num(c.maxAudioBitrate);
     if (abrCap && abrCap < 999) { const a = audios.filter((f) => (f.averageBitrate || f.bitrate || 0) / 1000 <= abrCap); if (a.length) audios = a; }
+    // only sound the player can decode (AAC and Opus; the Dolby tracks of surround videos cannot be played on Linux), and none that already failed
+    const playable = audios.filter((f) => /^(mp4a|opus)/.test(codecOf(f))); if (playable.length) audios = playable;
+    const failed = new Set((perf.avoid || []).map(String)), fresh = audios.filter((f) => !failed.has(String(f.itag))); if (fresh.length) audios = fresh;
     // stereo first: the 5.1 track has the highest bitrate but plays no better on a computer's speakers
     const stereo = audios.filter((f) => !f.audioChannels || f.audioChannels <= 2); if (stereo.length) audios = stereo;
     const audio = audios.slice().sort((a, b) => (b.averageBitrate || b.bitrate || 0) - (a.averageBitrate || a.bitrate || 0))[0] || null;

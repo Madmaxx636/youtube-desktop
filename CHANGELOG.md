@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: videos and songs with surround sound had no sound on Linux (Music seemed to do nothing). For those, YouTube also offers Dolby tracks (AC-3 and E-AC-3) with the highest bitrate, and the app picked one by bitrate, but the player cannot decode them. The sound is now chosen from AAC and Opus only, stereo first, and the TV lookup does the same. Shorts and plain videos were never affected, which is why they kept playing.
+- If a sound format still cannot be played, the player now notices at once and asks for another format for that video or song, with the picture unchanged. Before, it retried the same address and used up all its tries within three seconds.
+- The playback log (Settings, Video & audio, Troubleshooting) now names the format picked for the picture and the sound, says why the player refused one ("no supported streams" for a format it cannot decode, "Format error" for a download that failed), logs lookups that fail while recovering, and starts with what this player can decode.
+
 ## 0.18.1
 
 - Linux: "Update yt-dlp now" (and the fix offered by Check and repair) now installs the official yt-dlp in ~/.local/bin when the copy in use comes from the package manager, or there is none. Before, it only said to do that yourself. The download is checked against the checksum the yt-dlp project publishes, and has to start, before it is used. Check and repair also says which yt-dlp copy the app is running.
