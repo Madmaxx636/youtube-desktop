@@ -1770,10 +1770,23 @@ function resetMedia() {
 const mediaReady = (el) => (el.readyState >= 3 ? Promise.resolve() : new Promise((r) => el.addEventListener('canplay', r, { once: true })));
 // Opens the stream for the current video. Playback starts once picture and sound are both ready (or after a few seconds regardless),
 // at the right position from the start, so there is no black flash and no replay of the first seconds.
+// An old yt-dlp (the program that finds the streams) is the usual reason YouTube gives only the first part of a video, or none: it hands old
+// copies addresses that stop working after a megabyte of sound. The lookup says so in its error; this offers the fix, once per session (also
+// used by Music), and the caller tries again if it went through. Asked once whatever the answer, so a "no" is not asked again every video.
+let ytdlpOffered = false;
+async function offerYtdlpUpdate(e) {
+  if (ytdlpOffered || !/yt-dlp [\w.]+\) is out of date|yt-dlp [\w.]+\), which is out of date/.test(String(e?.message || e))) return false;
+  ytdlpOffered = true;
+  if (!confirm('The program that finds the video streams (yt-dlp) on this computer is out of date, and YouTube now gives old copies only the first part of each video, so the sound and picture stop or never start.\n\nUpdate it now? It is downloaded from the official yt-dlp project and checked against the checksum they publish before it is used.')) return false;
+  toast('Updating yt-dlp…', 20000);
+  try { toast(await api.updateYtdlp(), 6000); return true; } catch (err) { toast('Update failed: ' + err.message, 9000); return false; }
+}
 async function loadStream(id, quality, startAt, safe) {
   const my = ++loadSeq;
   if (avoidFor !== id) { avoidFor = id; audioAvoid = []; }
-  const s = await api.stream(id, quality, !!sa.ctx || (settings.stableAudio || 'off') !== 'off' || +settings.volumeBoost > 0, !!safe, { data: perf.data, power: perf.power, skip: reconnects.skip.slice(), avoid: audioAvoid.slice() });
+  let s;
+  try { s = await api.stream(id, quality, !!sa.ctx || (settings.stableAudio || 'off') !== 'off' || +settings.volumeBoost > 0, !!safe, { data: perf.data, power: perf.power, skip: reconnects.skip.slice(), avoid: audioAvoid.slice() }); }
+  catch (e) { if (my === loadSeq && await offerYtdlpUpdate(e)) return loadStream(id, quality, startAt, safe); throw e; }
   reconnects.via = s.via || 'ytdlp';
   audioInfo = s.audio && s.info ? s.info.audio || null : null;
   if (s.info) { const d = (x) => (x ? `${x.itag || '?'} ${x.mime || ''} ${x.client || ''}`.trim() : 'none'); mlog('stream: picture', d(s.info.video), '· sound', d(s.info.audio), '· via', s.via || 'ytdlp', audioAvoid.length ? '· avoiding ' + audioAvoid.join(',') : ''); }

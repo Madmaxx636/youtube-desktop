@@ -339,6 +339,8 @@
       fails = 0;
     } catch (e) {
       if (my === loadSeq) {
+        let fixed = false; try { fixed = await offerYtdlpUpdate(e); } catch {}   // an old yt-dlp: offered once, then this song is tried again
+        if (fixed && my === loadSeq) return start();
         fails++;
         const why = String(e.message || e), line = (why.split('\n').find((l) => /^ERROR/.test(l)) || why.split('\n')[0]).slice(0, 180);
         // a few in a row mean the problem is not this song: stop going through the queue and say what is wrong

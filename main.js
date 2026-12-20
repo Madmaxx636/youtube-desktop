@@ -390,7 +390,7 @@ async function installYtdlp() {
   const tmp = localYtdlp + '.new'; fs.writeFileSync(tmp, bin, { mode: 0o755 });
   const ver = await new Promise((res) => execFile(tmp, ['--version'], { timeout: 20000 }, (e, o) => res(e ? '' : o.trim())));
   if (!ver) { fs.rmSync(tmp, { force: true }); throw new Error('the download would not start on this computer'); }
-  fs.renameSync(tmp, localYtdlp); YTDLP = localYtdlp; resolveCache.clear();
+  fs.renameSync(tmp, localYtdlp); YTDLP = localYtdlp; resolveCache.clear(); ytdlpVerP = null;
   return ver;
 }
 
@@ -932,17 +932,36 @@ function videoInfo(id) {
   p.catch(() => infoCache.delete(id));
   return p;
 }
+// The version of the yt-dlp in use, and whether it is old enough for YouTube to have moved on from it (its versions are dates). An old copy is
+// the usual reason for addresses YouTube cuts short, and the one thing the app cannot fix by asking another way. Looked up once per copy.
+let ytdlpVerP = null, ytdlpVerOf = '';
+function ytdlpVersion() {
+  if (!ytdlpVerP || ytdlpVerOf !== YTDLP) { ytdlpVerOf = YTDLP; ytdlpVerP = new Promise((res) => execFile(YTDLP, ['--version'], { timeout: 8000 }, (e, o) => res(e ? '' : String(o).trim()))); }
+  return ytdlpVerP;
+}
+async function ytdlpOld() {
+  const v = await ytdlpVersion(), m = /^(\d{4})\.(\d{2})\.(\d{2})/.exec(v);
+  return m && Date.now() - Date.UTC(+m[1], +m[2] - 1, +m[3]) > 90 * 864e5 ? v : '';
+}
 // YouTube sometimes hands out stream addresses and then refuses them (HTTP 403): for one video and not the next, and the refusals come and go
-// with how YouTube sees this connection. Asked for its first two bytes, an address says at once whether it will work, so that is checked before the
-// player gets it, not after the player has failed on it. Network trouble and rate limits (429) are not refusals.
+// with how YouTube sees this connection. Asked for two bytes, an address says at once whether it will work, so that is checked before the
+// player gets it, not after the player has failed on it. The two bytes are the LAST two of the file: an address an old yt-dlp gets from the
+// android_vr client serves the first megabyte of the sound (a few of the picture) and then refuses everything, so its first bytes always look
+// fine. Network trouble and rate limits (429) are not refusals.
 async function refusal(url, ua) {
   if (HIDDEN && process.env.YT_TEST_REFUSE && (process.env.YT_TEST_REFUSE === 'all' || !/[?&]c=TVHTML5_SIMPLY\b/.test(url))) return 403;   // test switch: every address but the plain fallback's is refused ('all': every one)
+  let range = '0-1';
+  try { const n = Number(new URL(url).searchParams.get('clen')); if (n > 4) range = `${n - 2}-${n - 1}`; } catch {}
   try {
-    const r = await fetch(`${url}&range=0-1`, { headers: { 'User-Agent': ua || PROXY_UA }, signal: AbortSignal.timeout(8000) });
+    const r = await fetch(`${url}&range=${range}`, { headers: { 'User-Agent': ua || PROXY_UA }, signal: AbortSignal.timeout(8000) });
     r.body?.cancel().catch(() => {});
     return r.status >= 400 && r.status < 500 && r.status !== 429 ? r.status : 0;
   } catch { return 0; }
 }
+// The first refusal among the addresses of one lookup, if any. Asked once for each lookup.
+// (null when all are fine; else the status and which address, as format number, kind and YouTube client, for the log)
+const lineInfo = (u) => { try { const p = new URL(u).searchParams; return `${p.get('itag') || '?'} ${(p.get('mime') || '').split('%2F')[0].split('/')[0]} ${p.get('c') || ''}`.trim(); } catch { return '?'; } };
+const vetting = (r) => (r.vet ||= Promise.all(r.lines.map((u) => refusal(u, r.ua))).then((all) => { const i = all.findIndex(Boolean); return i < 0 ? null : { status: all[i], what: lineInfo(r.lines[i]) }; }));
 // The plain combined stream (360p, with sound) from the clients that still hand one out; the first whose address is not refused wins. (The old
 // "android" client this used to ask no longer gives any format.) A bot check ends the search: the other clients would only add to it.
 const PLAIN_CLIENTS = ['tv_simply', 'android_vr', 'mweb', 'web_safari'];
@@ -994,7 +1013,12 @@ function resolveVideo(id, quality, perf, safe, fallbacks) {
       const plain = await plainStream(id); if (plain) return plain;
       throw new Error('YouTube is asking this computer to prove it is not a bot, and this video has no stream without that. ' + (acc.read().active ? `The lookup through your sign-in did not work either (${tvErr ? String(tvErr.message).slice(0, 140) : 'turned off in Settings'}). ` : 'Signing in (Settings, Accounts) lets the app look videos up through your account. ') + 'In Settings, Video & audio: try "Update yt-dlp now" (Troubleshooting), choose the browser you are signed in to YouTube with (Sign-in cookies), or switch off the VPN.');
     }
-    throw skip.has('ytdlp') ? new Error('YouTube refused the stream addresses for this video, and no other way of asking worked either. This often passes after a few minutes. Settings, Video & audio, Check and repair shows what is wrong.') : err;
+    if (skip.has('ytdlp')) {
+      const old = await ytdlpOld();   // the usual reason, and a sure fix: say so, and the page offers it
+      throw new Error('YouTube refused the stream addresses for this video, and no other way of asking worked either. ' + (old ? `The video engine on this computer (yt-dlp ${old}) is out of date, which is the usual reason: YouTube gives old copies only the first part of each video. Settings, Video & audio, Update yt-dlp now fixes it.` : 'This often passes after a few minutes. Settings, Video & audio, Check and repair shows what is wrong.'));
+    }
+    if (/format is not available/i.test(String(err.message)) && !skip.size) { const old = await ytdlpOld(); if (old) throw new Error(`YouTube would not give this video to the video engine on this computer (yt-dlp ${old}), which is out of date. Settings, Video & audio, Update yt-dlp now fixes it.`); }
+    throw err;
   })();
   resolveCache.set(key, { p, at: Date.now() }); capMap(resolveCache, 24);
   p.catch(() => resolveCache.delete(key));
@@ -1007,7 +1031,8 @@ function pumpPrefetch() {
   while (prefetching < 2 && prefetchQ.length) {
     const { id, perf } = prefetchQ.shift(); prefetching++;
     const c = cfg(), force = !!(c.stableAudio && c.stableAudio !== 'off') || +c.volumeBoost > 0;
-    const streamP = resolveVideo(id, undefined, perf).then((r) => (c.bufferProxy === false && !force ? null : warmStreams(r, force)));
+    // addresses YouTube will turn away are not worth downloading ahead (the real request asks another way)
+    const streamP = resolveVideo(id, undefined, perf).then(async (r) => ((c.bufferProxy === false && !force) || (r.via === 'ytdlp' && await vetting(r)) ? null : warmStreams(r, force)));
     Promise.allSettled([videoInfo(id), streamP]).finally(() => { prefetching--; pumpPrefetch(); });
   }
 }
@@ -1272,12 +1297,12 @@ const handlers = {
     // player does not have to fail on them first; if nothing else works the reason comes back at once.
     if (r.via === 'ytdlp') {
       r.vetted ||= (async () => {
-        const bad = (await Promise.all(r.lines.map((u) => refusal(u, r.ua)))).filter(Boolean);
-        if (!bad.length) return;
-        dlog('warn', `stream: YouTube refused the addresses it gave for ${id} (HTTP ${bad[0]}); asking another way`);
+        const bad = await vetting(r);
+        if (!bad) return;
+        dlog('warn', `stream: YouTube refused part of the addresses it gave for ${id} (HTTP ${bad.status} for ${bad.what}, yt-dlp ${(await ytdlpVersion()) || '?'}); asking another way`);
         const f = await resolveVideo(id, q, { ...perf, skip: [...perf.skip, 'ytdlp'] }, safe, true);
         for (const w of r.warm || []) { const t = proxyToken(w); if (t) removeStream(t); }   // the downloads started ahead of time were for the refused addresses
-        Object.assign(r, f, { warm: null });
+        Object.assign(r, f, { warm: null, vet: null });
       })().catch((e) => { r.vetted = null; throw e; });
       await r.vetted;
     }
@@ -1620,7 +1645,7 @@ const handlers = {
     }
     const out = await new Promise((res) => execFile(YTDLP, ['-U'], { timeout: 120000 }, (e, o, se) => res((o || '') + (se || '') + (e && !o ? e.message : ''))));
     const after = await new Promise((res) => execFile(YTDLP, ['--version'], { timeout: 8000 }, (e, o) => res(e ? '?' : o.trim())));
-    resolveCache.clear();
+    resolveCache.clear(); ytdlpVerP = null;
     if (after !== before) return `Updated yt-dlp: ${before} to ${after}.`;
     if (/up to date|latest/i.test(out)) return `yt-dlp ${after} is the latest version.`;
     if (/package manager|apt|pacman|dnf|snap|pip/i.test(out)) return `yt-dlp ${after} came from a package manager; update it there (or install the official build in ~/.local/bin).`;

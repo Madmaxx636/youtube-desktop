@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: no sound (and a picture that stopped after a few seconds) on a computer whose copy of yt-dlp is old, such as the one from a Linux package manager. YouTube hands such a copy addresses through its android_vr client that serve only the first megabyte of the sound and the first few megabytes of the picture, then refuse everything (HTTP 403). The check added in 0.18.3 asked for the first two bytes of each address, which always pass, so it never saw this. It now asks for the last two bytes, which a cut-short address refuses.
+- When the video engine is the reason, the app now says so and offers the fix. If yt-dlp is more than three months old and no way of finding the video works, the error names the version, and the first time in a session (video player or Music) a question offers to update it, then plays the video or song again. The update is the one in Settings, Video & audio, Update yt-dlp now: downloaded from the yt-dlp project and checked against its published checksum. Answering no is remembered until the app restarts.
+- Videos hovered over or queued next are no longer downloaded ahead when their addresses would be refused, which filled the log with HTTP 403 warnings.
+- The log line for a refused address now says which one (format number, picture or sound, and YouTube client) and the yt-dlp version, so a log from another computer shows the cause.
+
 ## 0.18.3
 
 - Fixed: in the installed app (not when run from source), a video whose page YouTube sends with something the app's YouTube library cannot read yet failed to open, with "Cannot read properties of undefined (reading 'url')" and no related videos, comments or details. The library's own error handler reads a field of its package file that the packaged app leaves out, so the handler itself failed. The app now installs a handler of its own that only notes the unreadable part and goes on. This was in every earlier installed version; the Rick Astley and "Numb" videos were two that showed it.
