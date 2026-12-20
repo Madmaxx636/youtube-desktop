@@ -90,9 +90,23 @@ function resetSession() { yt = null; ytPromise = null; ytAuth = null; authPromis
 // Public data (search, playback, comments, channels, public playlists) always uses an anonymous session.
 // YouTube rejects the signed-in OAuth token on the web client with HTTP 400, so attaching it to this session
 // broke every request while signed in.
+// youtubei.js tells what it could not read (a node type it does not know yet, a type that changed) through a handler of its own. That handler builds
+// its message from the "bugs" address in the library's package.json, and the packaged app's copy of that file has no such field (electron-builder
+// strips it): the handler itself threw, and the whole lookup of such a video failed with "Cannot read properties of undefined (reading 'url')".
+// It never showed when running from the source folder. This handler only notes it; what could not be read is simply left out.
+let ytjsMod;
+const ytjs = () => (ytjsMod ||= import('youtubei.js').then((m) => {
+  m.Parser.setParserErrorHandler(({ classname, ...ctx }) => {
+    const what = ctx.error_type === 'parse' ? `could not read ${classname}: ${String(ctx.error?.message || '').slice(0, 80)}`
+      : ctx.error_type === 'typecheck' ? `got ${classname}, expected ${[].concat(ctx.expected || []).join(' | ')}`
+      : ctx.error_type === 'class_not_found' ? `${classname} is not known yet` : `${ctx.error_type} ${classname || ''}`;
+    dlog('info', '[YOUTUBEJS] ' + what);
+  });
+  return m;
+}));
 async function innertube() {
   if (yt) return yt;
-  if (!ytPromise) ytPromise = import('youtubei.js').then(async ({ Innertube }) => {
+  if (!ytPromise) ytPromise = ytjs().then(async ({ Innertube }) => {
     for (let n = 0; ; n++) { try { return await Innertube.create({ generate_session_locally: true }); } catch (e) { if (n >= 2) throw e; await new Promise((r) => setTimeout(r, 600 * (n + 1))); } }   // the first request after a start sometimes drops
   }).catch((e) => { ytPromise = null; throw e; });
   yt = await ytPromise;
@@ -104,7 +118,7 @@ async function innertube() {
 // The TV player wants its own timestamp format: the web player's five digits with 001 added. Anything else gets "The page needs to be reloaded" (SmartTube found the same).
 const tvSts = (i) => { const v = String(i.session.player?.signature_timestamp || ''); return +(v.length === 5 ? v + '001' : v) || 0; };
 async function buildAuthSession() {
-  const { Innertube } = await import('youtubei.js');
+  const { Innertube } = await ytjs();
   const st = acc.read(), a = st.accounts.find((x) => x.id === st.active);
   if (!a) throw new Error('Sign in first.');
   const opts = { generate_session_locally: true };
@@ -1007,7 +1021,7 @@ async function firstComments(i, id, sort) {
     catch (e) { lastErr = e; if (!/fetch failed|ECONN|ETIMEDOUT|socket|network/i.test(String(e && (e.message || e)))) break; await new Promise((r) => setTimeout(r, 500)); }
   }
   try {
-    const { YT } = await import('youtubei.js');
+    const { YT } = await ytjs();
     const nx = await i.actions.execute('/next', { videoId: id, parse: false });
     const s = JSON.stringify(nx.data);
     let tok = newest ? /"title":"Newest first"[\s\S]{0,800}?"token":"([^"]+)"/.exec(s)?.[1] : null;
@@ -1294,7 +1308,7 @@ const handlers = {
     return publicAccounts();
   },
   async 'auth:begin'() {
-    const { Innertube } = await import('youtubei.js');
+    const { Innertube } = await ytjs();
     const i = await Innertube.create({ generate_session_locally: true });
     const mine = (pendingLogin = Symbol('login'));
     i.session.on('auth-pending', (d) => mine === pendingLogin && pushAuth({ state: 'pending', code: d.user_code, url: d.verification_url }));
@@ -1635,7 +1649,7 @@ const handlers = {
   async 'me:historyStart'(id, start) {
     checkId(id);
     const i = await authed();
-    const { Constants } = await import('youtubei.js'), tv = Constants?.CLIENTS?.TV || { NAME: 'TVHTML5', VERSION: '7.20260311.12.00' };
+    const { Constants } = await ytjs(), tv = Constants?.CLIENTS?.TV || { NAME: 'TVHTML5', VERSION: '7.20260311.12.00' };
     // The tracking addresses must come from a player request made while signed in, otherwise YouTube does not tie the view to your account.
     // SmartTube's finding: the playback nonce (cpn) has to be sent in the player request itself and then reused in the pings; a nonce YouTube never saw is ignored.
     const cpn = crypto.randomBytes(12).toString('base64url').slice(0, 16);
@@ -1948,7 +1962,7 @@ for (const [name, fn] of Object.entries(handlers)) {
   ipcMain.handle(name, async (_e, ...args) => {
     const t0 = Date.now();
     try { const data = await fn(...args); if (devVerbose && !name.startsWith('dev:')) dlog('debug', `${name} ok in ${Date.now() - t0} ms`); return { ok: true, data }; }
-    catch (err) { noteFailure(err); dlog('warn', `${name} failed after ${Date.now() - t0} ms: ${err.message || err}${err && err.cause ? ' (' + fetchCause(err) + ')' : ''}`); return { ok: false, error: String(err.message || err) }; }
+    catch (err) { noteFailure(err); dlog('warn', `${name} failed after ${Date.now() - t0} ms: ${err.message || err}${err && err.cause ? ' (' + fetchCause(err) + ')' : ''}${err instanceof TypeError ? ' @ ' + String(err.stack || '').split('\n').slice(1, 3).map((l) => l.trim().replace(/^at /, '').replace(/\(?(?:file:\/\/)?[^()]*[\/\\]([^\/\\)]+)\)?$/, '$1')).join(' < ') : ''}`); return { ok: false, error: String(err.message || err) }; }
   });
 }
 
