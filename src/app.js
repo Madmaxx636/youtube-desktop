@@ -1778,7 +1778,8 @@ async function loadStream(id, quality, startAt, safe) {
   audioInfo = s.audio && s.info ? s.info.audio || null : null;
   if (s.info) { const d = (x) => (x ? `${x.itag || '?'} ${x.mime || ''} ${x.client || ''}`.trim() : 'none'); mlog('stream: picture', d(s.info.video), '· sound', d(s.info.audio), '· via', s.via || 'ytdlp', audioAvoid.length ? '· avoiding ' + audioAvoid.join(',') : ''); }
   if (s.via === 'signin' && !sessionStorage.getItem('signinNote')) { sessionStorage.setItem('signinNote', '1'); toast('YouTube turned this computer\'s lookup away, so this video was looked up through your sign-in.', 7000); }
-  if (s.limited && current?.id === id) toast('YouTube asked for a sign-in, so this plays at 360p. For full quality choose your browser under Settings, Video & audio, Sign-in cookies.', 9000);
+  if (/^plain:/.test(s.via || '') && current?.id === id) toast('YouTube refused the full-quality stream for this video, so it plays at 360p. Opening it again in a few minutes may bring the full quality back.', 9000);
+  else if (s.limited && current?.id === id) toast('YouTube asked for a sign-in, so this plays at 360p. For full quality choose your browser under Settings, Video & audio, Sign-in cookies.', 9000);
   if (my !== loadSeq || !current || current.id !== id) return; // another video was opened while this one was being looked up
   resetMedia();
   // Streams through the local cache are readable by Web Audio; direct ones are not (and the attribute would stop them loading).

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a video could fail to play at all because YouTube refused the stream addresses it had just handed out (HTTP 403). The app now tries each address once before the player gets it. If it is refused, the app asks another way, and failing that plays the plain 360p stream with sound. A message says the quality is lower and that opening the video again in a few minutes may bring it back. Before, the player failed on the refused address, retried the same lookup, and gave up with "The usual lookup did not play this video."
+- The last-resort 360p stream was asked from YouTube's old "android" client, which no longer returns any format, so it never worked. It now tries the tv_simply, android_vr, mweb and web_safari clients in turn and keeps the first one whose address is not refused.
+- When no way of asking works, the message now says YouTube refused the stream addresses, that this often passes after a few minutes, and points to Check and repair.
+- Music: thumbnails no longer log a blocked-script error each (an inline handler the page's security policy never allowed to run; the app-wide image fallback already hides pictures that fail to load).
+- Updated Electron to 45.8.2 and moved electron-updater onto a patched semver (two moderate ReDoS advisories in the copy it bundled). `npm audit` for the shipped dependencies reports nothing.
+- Internal: a Music playlist-filter failure goes to the app log instead of the console.
+
 ## 0.18.2
 
 - Fixed: videos and songs with surround sound had no sound on Linux (Music seemed to do nothing). For those, YouTube also offers Dolby tracks (AC-3 and E-AC-3) with the highest bitrate, and the app picked one by bitrate, but the player cannot decode them. The sound is now chosen from AAC and Opus only, stereo first, and the TV lookup does the same. Shorts and plain videos were never affected, which is why they kept playing.

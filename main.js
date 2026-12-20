@@ -918,6 +918,38 @@ function videoInfo(id) {
   p.catch(() => infoCache.delete(id));
   return p;
 }
+// YouTube sometimes hands out stream addresses and then refuses them (HTTP 403): for one video and not the next, and the refusals come and go
+// with how YouTube sees this connection. Asked for its first two bytes, an address says at once whether it will work, so that is checked before the
+// player gets it, not after the player has failed on it. Network trouble and rate limits (429) are not refusals.
+async function refusal(url, ua) {
+  if (HIDDEN && process.env.YT_TEST_REFUSE && (process.env.YT_TEST_REFUSE === 'all' || !/[?&]c=TVHTML5_SIMPLY\b/.test(url))) return 403;   // test switch: every address but the plain fallback's is refused ('all': every one)
+  try {
+    const r = await fetch(`${url}&range=0-1`, { headers: { 'User-Agent': ua || PROXY_UA }, signal: AbortSignal.timeout(8000) });
+    r.body?.cancel().catch(() => {});
+    return r.status >= 400 && r.status < 500 && r.status !== 429 ? r.status : 0;
+  } catch { return 0; }
+}
+// The plain combined stream (360p, with sound) from the clients that still hand one out; the first whose address is not refused wins. (The old
+// "android" client this used to ask no longer gives any format.) A bot check ends the search: the other clients would only add to it.
+const PLAIN_CLIENTS = ['tv_simply', 'android_vr', 'mweb', 'web_safari'];
+async function plainStream(id) {
+  const tried = [];
+  for (const cl of PLAIN_CLIENTS) {
+    try {
+      const out = await ytdlp(['--extractor-args', `youtube:player_client=${cl}`, '-g', '-f', 'b', '--no-playlist', `https://www.youtube.com/watch?v=${id}`]);
+      const lines = out.trim().split('\n').filter(Boolean).slice(0, 1);
+      if (!lines.length) { tried.push(cl + ': no stream'); continue; }
+      const why = await refusal(lines[0]);
+      if (!why) { dlog('info', `stream: a plain 360p stream from the ${cl} client`); return { lines, limited: true, via: 'plain:' + cl }; }
+      tried.push(`${cl}: refused (HTTP ${why})`);
+    } catch (e) {
+      const bot = BOT_RE.test(String(e.message)); tried.push(cl + ': ' + (bot ? 'bot check' : 'no format'));
+      if (bot) break;
+    }
+  }
+  dlog('warn', 'stream: no plain stream either (' + tried.join('; ') + ')');
+  return null;
+}
 const resolveKey = (id, q, c, perf, safe) => JSON.stringify([id, q, c.codec, c.fps, c.maxBitrate, c.audioLang, c.audioCodec, c.maxVideoBitrate, c.maxAudioBitrate, c.dataSaverRes, c.powerRes, !!perf.data, !!perf.power, !!safe, (perf.avoid || []).join('.')]);
 // `fallbacks` (the real stream request, not a look-ahead): when yt-dlp is turned away, try the signed-in TV lookup (SmartTube's way, see
 // tvstream.js), then the plain 360p stream, and say what to do if nothing works.
@@ -942,13 +974,13 @@ function resolveVideo(id, quality, perf, safe, fallbacks) {
       try { const r = await tvStream.resolve(id, q, perf); return { lines: r.lines, limited: false, via: 'signin', ua: r.ua }; }
       catch (e) { tvErr = e; }
     }
-    if (skip.size && !isBot) { try { return { ...parse(await ytdlp(['--extractor-args', 'youtube:player_client=android', '-g', '-f', 'b', '--no-playlist', `https://www.youtube.com/watch?v=${id}`]), true) }; } catch {} }
+    if (skip.size && !isBot) { const plain = await plainStream(id); if (plain) return plain; }
     if (isBot) {
-      // As the Android app asks, YouTube still hands out one plain 360p stream; the page says how to get full quality.
-      try { return parse(await ytdlp(['--extractor-args', 'youtube:player_client=android', '-g', '-f', 'b', '--no-playlist', `https://www.youtube.com/watch?v=${id}`]), true); } catch {}
+      // YouTube may still hand out one plain 360p stream; the page says how to get full quality.
+      const plain = await plainStream(id); if (plain) return plain;
       throw new Error('YouTube is asking this computer to prove it is not a bot, and this video has no stream without that. ' + (acc.read().active ? `The lookup through your sign-in did not work either (${tvErr ? String(tvErr.message).slice(0, 140) : 'turned off in Settings'}). ` : 'Signing in (Settings, Accounts) lets the app look videos up through your account. ') + 'In Settings, Video & audio: try "Update yt-dlp now" (Troubleshooting), choose the browser you are signed in to YouTube with (Sign-in cookies), or switch off the VPN.');
     }
-    throw err;
+    throw skip.has('ytdlp') ? new Error('YouTube refused the stream addresses for this video, and no other way of asking worked either. This often passes after a few minutes. Settings, Video & audio, Check and repair shows what is wrong.') : err;
   })();
   resolveCache.set(key, { p, at: Date.now() }); capMap(resolveCache, 24);
   p.catch(() => resolveCache.delete(key));
@@ -1221,7 +1253,21 @@ const handlers = {
     // avoid: sound formats (itags) the player could not play for this video, so the lookup picks another one
     perf = { ...perfNow, skip: Array.isArray(perf?.skip) ? perf.skip.slice(0, 3) : [], avoid: Array.isArray(perf?.avoid) ? perf.avoid.map(String).filter((s) => /^\d{1,4}$/.test(s)).slice(0, 6) : [] };
     retireStreams(); // the video before this one stops downloading ahead
-    const r = await resolveVideo(id, q, perf, safe, true), lines = r.lines;
+    const r = await resolveVideo(id, q, perf, safe, true);
+    // The addresses are tried once before the player gets them. Refused ones are replaced here (signed-in lookup, then a plain stream), so the
+    // player does not have to fail on them first; if nothing else works the reason comes back at once.
+    if (r.via === 'ytdlp') {
+      r.vetted ||= (async () => {
+        const bad = (await Promise.all(r.lines.map((u) => refusal(u, r.ua)))).filter(Boolean);
+        if (!bad.length) return;
+        dlog('warn', `stream: YouTube refused the addresses it gave for ${id} (HTTP ${bad[0]}); asking another way`);
+        const f = await resolveVideo(id, q, { ...perf, skip: [...perf.skip, 'ytdlp'] }, safe, true);
+        for (const w of r.warm || []) { const t = proxyToken(w); if (t) removeStream(t); }   // the downloads started ahead of time were for the refused addresses
+        Object.assign(r, f, { warm: null });
+      })().catch((e) => { r.vetted = null; throw e; });
+      await r.vetted;
+    }
+    const lines = r.lines;
     const force = forceProxy || (c.stableAudio && c.stableAudio !== 'off') || +c.volumeBoost > 0;
     const px = async (u, i) => (r.warm && takeWarm(r.warm[i])) || proxied(u, force, false, r.ua);
     const lim = !!r.limited, via = r.via || '';   // limited: YouTube asked for a sign-in, so this is the plain 360p stream; via 'signin': looked up through the account
@@ -1767,7 +1813,7 @@ handlers['mu:home'] = async (chip) => {
   const i = await innertube();
   let h = await i.music.getHomeFeed();
   const chips = (h.header?.chips || []).map((c) => mText(c.text)).filter(Boolean);
-  if (chip) { try { h = await h.applyFilter(chip); } catch (e) { console.log('[t] music chip failed: ' + String(e && e.message || e).slice(0, 80)); } }
+  if (chip) { try { h = await h.applyFilter(chip); } catch (e) { dlog('warn', 'music: the chip filter failed: ' + String(e && e.message || e).slice(0, 80)); } }
   return { chips, sections: mSections(h.sections) };
 };
 handlers['mu:explore'] = async () => {

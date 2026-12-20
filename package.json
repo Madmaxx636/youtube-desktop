@@ -13,7 +13,7 @@
     "youtubei.js": "^18.3.0"
   },
   "devDependencies": {
-    "electron": "^45.6.1",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },
   "author": {
@@ -128,5 +128,10 @@
       }
     ]
   },
-  "desktopName": "youtube-desktop.desktop"
+  "desktopName": "youtube-desktop.desktop",
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
+  }
 }

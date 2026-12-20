@@ -35,7 +35,7 @@
   const audio = new Audio(); audio.preload = 'auto';
   let root, pageEl, barEl, panelEl, loadSeq = 0, fails = 0, avoid = { id: "", list: [] };   // avoid: sound formats (itags) that could not be played for the song now starting
 
-  const thumb = (u) => (u ? `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.classList.add('noimg')">` : '<img class="noimg" alt="">');
+  const thumb = (u) => (u ? `<img src="${esc(u)}" alt="" loading="lazy">` : '<img class="noimg" alt="">');
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const dataOf = (el) => { const t = el.closest('[data-i]'); return t ? JSON.parse(t.dataset.i) : null; };
   const pack = (it) => esc(JSON.stringify({ kind: it.kind, id: it.id, title: it.title, sub: it.sub, thumb: it.thumb, auth: it.auth || undefined, artist: it.artist || undefined, artistId: it.artistId || undefined, albumId: it.album?.id || it.albumId || undefined }));
