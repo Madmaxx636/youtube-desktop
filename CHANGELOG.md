@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0
 
 Follows the changes youtube.com has been making, and lets you keep an older look.
 
@@ -12,7 +12,7 @@ Follows the changes youtube.com has been making, and lets you keep an older look
 - The "Theme" setting for colors is now called "Colors".
 - The description shows the date a video was uploaded ("Nov 10, 2014") in place of "12 years ago", and so does Video details.
 - New installs start at 1080p at its highest bitrate instead of the highest resolution on offer, which could buffer or stutter. An existing install keeps what it had; you can pick 1080p under Settings, Video & audio, Resolution.
-- Fixed: with a resolution limit, vertical videos such as Shorts were held to a much lower one (a 1080p limit gave 480p). The limit now goes by the shorter side, for playing and for downloads.
+- Fixed: with a resolution limit, vertical videos such as Shorts were held to a much lower one (a 1080p limit gave 480p). The limit now goes by the shorter side, for playing and for downloads, and so does the HD badge on the quality button.
 - Fixed: when a stream failed to load, the error was written over the views and date. It has its own line now.
 - Fixed: the view count was missing when YouTube refused the anonymous player.
 - Fixed: suggested videos showed no view count. YouTube now sends it without the word "views", which the app relied on.
