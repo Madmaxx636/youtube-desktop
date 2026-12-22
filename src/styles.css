@@ -852,8 +852,10 @@ body.classic #layout{height:calc(100% - 46px - var(--tabs-h,0px))}
 #w-channel-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #w-channel-row .grow{flex:1}
 .pillbtn{display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:20px;background:var(--bg3);font-size:14px;white-space:nowrap}
-#w-channel-row .pillbtn.round{width:40px;height:40px;padding:0;justify-content:center;border-radius:50%}
-body.touch #w-channel-row .pillbtn.round{width:46px;height:46px;padding:0}
+body.era-modern #w-channel-row .pillbtn.round,body.era-modern #w-more{width:40px;height:40px;padding:0;justify-content:center;border-radius:50%}
+body.era-modern.touch #w-channel-row .pillbtn.round,body.era-modern.touch #w-more{width:46px;height:46px;padding:0}
+body.era-modern #w-channel-row .pillbtn.round .lb,body.era-modern #w-more .d-old,body:not(.era-modern) #w-more .d-new,body:not(.era-modern) .st-new,body.era-modern .st-old{display:none}
+.ch-line .st-new{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
 .pillbtn .ico{width:20px;height:20px}
 .pillbtn:hover{filter:brightness(1.15)}
 #w-bell{padding:9px 11px}
@@ -1176,7 +1178,8 @@ body.classic .card .cardav{display:none}body.classic .card .ci:has(.cardav){padd
    buttons. .lay-panel is written twice where it has to beat the classic layout's rules. */
 #w-titlerow{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;column-gap:16px}
 #w-titlerow h1{flex:1 1 60%;min-width:0}
-#w-titlerow > #w-stats{color:var(--fg2);font-weight:500;margin:0}
+#w-when{display:none;color:var(--fg2);font-weight:500}
+#watch.lay-panel #w-when{display:inline}
 #side-rail,#side-desc,#under:empty{display:none}
 #watch.lay-panel.lay-panel{grid-template-columns:minmax(0,1fr) calc(var(--related-w,400px) + 72px);grid-template-areas:"player panel" "details panel" "under panel";grid-template-rows:auto auto 1fr}
 #watch.lay-panel.lay-panel.panel-shut{grid-template-columns:minmax(0,1fr) 62px}
@@ -1213,3 +1216,26 @@ body.classic .card .cardav{display:none}body.classic .card .ci:has(.cardav){padd
 #watch.lay-panel #w-titlerow{margin-bottom:10px}
 #watch.lay-panel #w-titlerow h1{margin-bottom:4px}
 #watch.lay-panel #player-box{max-height:calc(100vh - 210px)}   /* a closed panel must not push the title off the screen */
+
+/* ---- Material (2017): flat, square corners, a red rectangular Subscribe, capitals on the actions, comments under the video ---- */
+body.era-2017 .card .th,body.era-2017 .vrow .th,body.era-2017 .lrow .th,body.era-2017 #related .card .th,body.era-2017 #watch.rel-below #related .card .th,body.era-2017 #player-box,
+body.era-2017 .box,body.era-2017 .ch-banner,body.era-2017 #chat-box,body.era-2017 .rc-panel,body.era-2017 .up-queue,body.era-2017 #side a,body.era-2017 .card .dur,body.era-2017 .vrow .dur{border-radius:0}
+body.era-2017 #w-sub,body.era-2017 #ch-sub,body.era-2017 #sh-sub{border-radius:2px;text-transform:uppercase;font-weight:500;letter-spacing:.4px}
+body.era-2017 #w-sub:not(.on),body.era-2017 #ch-sub:not(.on),body.era-2017 #sh-sub:not(.on){background:#f00;color:#fff}
+body.era-2017 #w-channel-row .pillbtn,body.era-2017 #rate,body.era-2017 #rate button{background:none;border-radius:2px;border-color:transparent}
+body.era-2017 #w-channel-row .pillbtn:hover,body.era-2017 #rate button:hover{background:var(--bg2)}
+body.era-2017 #w-channel-row .pillbtn .lb{text-transform:uppercase;font-size:13px;font-weight:500}
+body.era-2017 #rate{box-shadow:0 2px 0 var(--fg2)}
+body.era-2017 .rchip,body.era-2017 .chips button,body.era-2017 .hist-chips button{border-radius:2px}
+body.era-2017 #w-title{font-size:18px;font-weight:400}
+body.era-2017 #w-desc{background:none;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:14px 0}
+body.era-2017 #details #comments-box{background:none;padding:0}
+body.era-2017 #desc-toggle{text-transform:uppercase;font-size:13px}
+body.era-2017 #search-btn{border-radius:0 2px 2px 0}
+body.era-2017 #search{border-radius:2px 0 0 2px}
+body.era-2017 #related .card .th{width:168px}
+body.era-2017 #watch.rel-below #related .card .th{width:auto}
+body.era-2017 #related .card h3{font-weight:500}
+
+#w-error{margin:12px 0;line-height:1.5}
+#w-error[hidden]{display:none}

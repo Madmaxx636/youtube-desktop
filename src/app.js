@@ -32,10 +32,13 @@ const fmtNum = (n) => (n == null ? '' : Intl.NumberFormat('en', { notation: 'com
 // The short forms youtube.com writes under a video: "23M" for "23M views", "12y ago" for "12 years ago".
 const shortViews = (s) => (/^no views$/i.test(s || '') ? s : String(s || '').replace(/\s*views?$/i, ''));
 const shortAge = (s) => String(s || '').replace(/(\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago/i, (_, n, u) => n + ({ second: 's', minute: 'm', hour: 'h', day: 'd', week: 'w', month: 'mo', year: 'y' })[u.toLowerCase()] + ' ago');
+// The newest theme's wording and the older themes'; styles.css shows one of the two.
+const byTheme = (modern, older) => `<span class="st-new">${modern}</span><span class="st-old">${older}</span>`;
 // Under a card: the play triangle with the count, then the age. A live stream's "1.2K watching" keeps its word instead.
 const cardStats = (v) => {
   const n = shortViews(v.views), live = /watching|waiting/i.test(n);
-  return [n && `<span class="vw" title="${esc(v.views)}">${live ? '' : ic('tri')}${esc(n)}</span>`, v.published && `<span>${esc(shortAge(v.published))}</span>`].filter(Boolean).join('');
+  const now = [n && `<span class="vw" title="${esc(v.views)}">${live ? '' : ic('tri')}${esc(n)}</span>`, v.published && `<span>${esc(shortAge(v.published))}</span>`].filter(Boolean).join('');
+  return byTheme(now, esc([v.views, v.published].filter(Boolean).join(' • ')));
 };
 const isWatched = (id) => !!lsGet('watched', {})[id];
 function setWatched(ids, on) {
@@ -81,6 +84,7 @@ function applyTheme() {
   root.style.setProperty('--accent', settings.accent || '#ff0000');
   root.style.colorScheme = luminance(t.bg) < 0.5 ? 'dark' : 'light'; // keeps scrollbars and form controls readable
   document.body.classList.toggle('classic', settings.skin === 'classic');
+  for (const era of ['modern', '2022', '2017']) document.body.classList.toggle('era-' + era, (settings.skin || 'modern') === era);
   // Classic has its own palette; it can be dark too (always, or whenever the chosen theme is dark)
   document.body.classList.toggle('classic-dark', settings.skin === 'classic' && (settings.classicMode === 'dark' || (settings.classicMode !== 'light' && luminance(t.bg) < 0.5)));
 }
@@ -569,7 +573,7 @@ async function showVideoDetails(v) {
   ov.querySelector('[data-a=copy]').onclick = () => { api.copy(ytUrl(v.id)); toast('Link copied'); };
   try {
     const info = await api.video(v.id); if (!ov.isConnected) return;
-    const parts = [info.views != null ? fmtNum(info.views) + ' views' : v.views, info.relative || info.published || v.published, info.duration ? fmtDur(info.duration) : '', info.likes ? fmtNum(info.likes) + ' likes' : ''].filter(Boolean);
+    const parts = [info.views != null ? fmtNum(info.views) + ' views' : v.views, info.published || info.relative || v.published, info.duration ? fmtDur(info.duration) : '', info.likes ? fmtNum(info.likes) + ' likes' : ''].filter(Boolean);
     $('#d-stats').textContent = parts.join(' • ');
     $('#d-desc').innerHTML = rich(info.description || 'No description.');
     $('#d-tags').innerHTML = (info.keywords || []).slice(0, 12).map((k) => `<span>${esc(k)}</span>`).join('');
@@ -740,7 +744,7 @@ function videoRow(v, queueList) {
   const el = document.createElement('div'); el.className = 'vrow' + (isWatched(v.id) && view === 'subs' ? ' watched' : ''); el._v = v;
   const pr = progOf(v);
   el.innerHTML = `<div class="th${pr > 1 ? ' hasbar' : ''}"><img loading="lazy" decoding="async" src="${esc(v.thumb)}">${v.duration ? `<span class="dur">${esc(v.duration)}</span>` : ''}${pr > 1 ? `<div class="bar" style="width:${Math.min(100, pr)}%"></div>` : ''}</div>
-    <div class="info"><h3>${esc(v.title)}</h3><div class="meta">${esc([shortViews(v.views), shortAge(v.published)].filter(Boolean).join(' • '))}</div>
+    <div class="info"><h3>${esc(v.title)}</h3><div class="meta">${byTheme(esc([shortViews(v.views), shortAge(v.published)].filter(Boolean).join(' • ')), esc([v.views, v.published].filter(Boolean).join(' • ')))}</div>
     <div class="chan">${v.channelThumb ? `<img loading="lazy" decoding="async" src="${esc(v.channelThumb)}">` : ''}${v.channelId ? `<a class="linkish" data-ch="${esc(v.channelId)}">${esc(v.channel)}</a>` : `<span>${esc(v.channel)}</span>`}${v.verified ? `<span class="vf" title="Verified">${ic('check')}</span>` : ''}</div>
     ${v.snippet ? `<div class="snip">${esc(v.snippet)}</div>` : ''}${(v.badges || []).length ? `<div class="badges">${v.badges.map((b) => `<span>${esc(b)}</span>`).join('')}</div>` : ''}</div>`;
   el.onclick = (e) => { const c = e.target.closest('[data-ch]'); if (c) { e.stopPropagation(); return openChannel(c.dataset.ch); } queue = queueList; openVideo(v); };
@@ -935,7 +939,7 @@ function listRow(v, opts = {}) {
   const vw = views ? `<span class="vw">${ic('tri')}${esc(views)}</span>` : '';
   el.innerHTML = `<div class="th${pr > 1 ? ' hasbar' : ''}"><img loading="lazy" decoding="async" src="${esc(v.thumb)}">${v.duration ? `<span class="dur">${esc(v.duration)}</span>` : ''}${pr > 1 ? `<div class="bar" style="width:${Math.min(100, pr)}%"></div>` : ''}
       <div class="qa"><button data-q="later" title="Watch later">${ic('clock')}</button><button data-q="queue" title="Add to queue">${ic('listplus')}</button></div></div>
-    <div class="info"><h3>${esc(v.title)}</h3>${opts.big ? `<div class="l2">${chan}${vw}</div>` : `<div class="l2">${chan}</div><div class="l3">${views ? `<span class="vw" style="margin-left:0">${ic('tri')}${esc(views)}</span>` : ''}${v.published ? `<span>${esc(shortAge(v.published))}</span>` : ''}</div>`}</div>`;
+    <div class="info"><h3>${esc(v.title)}</h3>${opts.big ? `<div class="l2">${chan}${vw}</div>` : `<div class="l2">${chan}</div><div class="l3">${views ? `<span class="vw" style="margin-left:0">${ic('tri')}${esc(views)}</span>` : ''}${v.published ? `<span>${byTheme(esc(shortAge(v.published)), esc(v.published))}</span>` : ''}</div>`}</div>`;
   el.querySelector('.qa').onclick = (e) => {
     e.stopPropagation(); const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.q === 'later') { toggleList('watchlater', v); toast(inList('watchlater', v.id) ? 'Saved to Watch later' : 'Removed from Watch later'); } else queueAdd(v, false);
@@ -1091,9 +1095,9 @@ async function openChannel(id, tab = 'Home', sort) {
   const subbed = isSub(id);
   box.innerHTML = `${info.banner ? `<div class="ch-banner" style="background-image:url('${esc(info.banner)}')"></div>` : ''}
     <div class="ch-head"><img class="ch-av" ${info.avatar ? `src="${esc(info.avatar)}"` : ''}>
-      <div class="ch-meta"><h1>${esc(info.name)}${info.verified ? `<span class="vf" title="Verified">${ic('check')}</span>` : ''}</h1><div class="ch-line">${[info.handle && `<span>${esc(info.handle)}</span>`,
+      <div class="ch-meta"><h1>${esc(info.name)}${info.verified ? `<span class="vf" title="Verified">${ic('check')}</span>` : ''}</h1><div class="ch-line">${byTheme([info.handle && `<span>${esc(info.handle)}</span>`,
         info.subs && `<span class="st" title="${esc(info.subs)}">${ic('people')}${esc(info.subs.replace(/\s*subscribers?$/i, ''))}</span>`,
-        info.videosCount && `<span class="st" title="${esc(info.videosCount)}">${ic('vidbox')}${esc(info.videosCount.replace(/\s*videos?$/i, ''))}</span>`].filter(Boolean).join('')}</div>
+        info.videosCount && `<span class="st" title="${esc(info.videosCount)}">${ic('vidbox')}${esc(info.videosCount.replace(/\s*videos?$/i, ''))}</span>`].filter(Boolean).join(''), [info.handle, info.subs, info.videosCount].filter(Boolean).map(esc).join(' • '))}</div>
       ${info.description ? `<div class="ch-desc">${esc(info.description.split('\n')[0].slice(0, 160))} <a class="linkish" data-tab="About">more</a></div>` : ''}
       <button id="ch-sub" class="${subbed ? 'on' : ''}">${subbed ? '✓ Subscribed' : 'Subscribe'}</button></div></div>
     <div class="ch-tabs">${info.tabs.map((t) => `<a data-tab="${t}">${t}</a>`).join('')}</div><div id="ch-body"></div>`;
@@ -1793,6 +1797,7 @@ async function offerYtdlpUpdate(e) {
 }
 async function loadStream(id, quality, startAt, safe) {
   const my = ++loadSeq;
+  $('#w-error').hidden = true;
   if (avoidFor !== id) { avoidFor = id; audioAvoid = []; }
   let s;
   try { s = await api.stream(id, quality, !!sa.ctx || (settings.stableAudio || 'off') !== 'off' || +settings.volumeBoost > 0, !!safe, { data: perf.data, power: perf.power, skip: reconnects.skip.slice(), avoid: audioAvoid.slice() }); }
@@ -1895,7 +1900,7 @@ async function openVideo(v, opts = {}) {
   renderTabs(); if (!document.hasFocus() || document.hidden) api.notify('playing', 'Now playing', v.title || '', v.id).catch(() => {});
   $('#w-title').textContent = v.title;
   $('#w-ch').textContent = v.channel || ''; $('#w-subs').textContent = ''; $('#r-likes').textContent = ''; $('#r-dislikes').textContent = ''; updateRateButtons(); $('#w-avatar').removeAttribute('src'); delete $('#w-avatar').dataset.avTried;
-  $('#w-stats').textContent = [v.views, shortAge(v.published)].filter(Boolean).join(' • ');
+  $('#w-stats').textContent = v.views || '';   // the upload date follows with the details
   $('#w-desc-text').textContent = ''; $('#c-list').innerHTML = ''; $('#c-more').innerHTML = ''; $('#c-note').innerHTML = ''; $('#c-find').value = ''; $('#c-title').textContent = 'Comments';
   commentSort = settings.commentsSortDefault || 'TOP_COMMENTS'; $('#c-sort').value = commentSort; cState = { id: v.id, more: null, hidden: 0, total: '', shown: 0, showHidden: false, force: false }; renderComposer(); $('#related').innerHTML = ''; renderUpNext(); chapters = []; $('#w-chapters').hidden = true;
   $('#w-desc').classList.toggle('collapsed', !settings.descExpanded); $('#desc-toggle').textContent = settings.descExpanded ? 'Show less' : '...more'; $('#desc-toggle').hidden = true;
@@ -1915,7 +1920,7 @@ async function openVideo(v, opts = {}) {
     else video.addEventListener('loadedmetadata', () => { if (current?.id === v.id && video.currentTime < 1 && isFinite(video.duration)) { const t = Math.floor(video.duration * ytPct / 100) - 2; try { video.currentTime = t; if (audioActive) audio.currentTime = t; } catch {} } }, { once: true });
   }
   const infoP = api.video(v.id).catch(() => null);
-  loadStream(v.id, settings.quality || 'auto', startAt).catch((e) => { if (current?.id === v.id) { pbox.classList.remove('loading'); $('#w-stats').textContent = 'Could not load stream: ' + e.message; } });
+  loadStream(v.id, settings.quality || 'auto', startAt).catch((e) => { if (current?.id === v.id) { pbox.classList.remove('loading'); $('#w-error').textContent = 'Could not load stream: ' + e.message; $('#w-error').hidden = false; } });   // (not over the views and date)
   navigator.mediaSession && (navigator.mediaSession.metadata = new MediaMetadata({ title: v.title, artist: v.channel, artwork: v.thumb ? [{ src: v.thumb }] : [] }));
   loadSegments(v.id); loadVotes(v.id);
   loadComments(v.id); // does not wait for the details: they can fail or be slow without taking the comments with them
@@ -1932,7 +1937,7 @@ async function openVideo(v, opts = {}) {
     if (info.likes && !$('#r-likes').textContent) $('#r-likes').textContent = fmtNum(info.likes);
     daBranding(v.id).then((b) => { const r = daPick(b, v.id); if (settings.dearrow && !perf.data && r?.title && current?.id === v.id) { $('#w-title').title = info.title || v.title; $('#w-title').textContent = r.title; } });
 
-    $('#w-stats').textContent = [info.views != null ? fmtNum(info.views) + ' views' : '', shortAge(info.relative || info.published)].filter(Boolean).join(' • ');
+    $('#w-stats').textContent = [info.views != null ? fmtNum(info.views) + ' views' : v.views, info.published || info.relative].filter(Boolean).join(' • ');
     $('#w-desc-text').innerHTML = rich(info.description || '');
     $('#desc-toggle').hidden = $('#w-desc-text').scrollHeight < 72; // short descriptions need no toggle
     updateChannelRow(); renderToolbar(); applyStableAudio();
@@ -2092,17 +2097,15 @@ function placeComments() {
 // buttons, holding the description, the comments, the chapters and transcript, or the live chat. It needs a wide window;
 // theater mode and Shorts keep the older arrangement.
 const wideWin = matchMedia('(min-width: 1100px)');
-const panelLayout = () => settings.watchLayout !== 'classic' && !settings.theater && wideWin.matches && !inShorts();
+const panelLayout = () => (settings.skin || 'modern') === 'modern' && !settings.theater && wideWin.matches && !inShorts();
 let panelPick = lsGet('x.panel', 'comments');   // which part of the panel is wanted; '' = closed
 function placeLayout() {
-  const on = panelLayout(), desc = $('#w-desc'), stats = $('#w-stats'), rel = $('#related'), chips = $('#rc-chipwrap');
+  const on = panelLayout(), desc = $('#w-desc'), rel = $('#related'), chips = $('#rc-chipwrap');
   if (on) {
     if (desc.parentElement !== $('#side-desc')) $('#side-desc').appendChild(desc);
-    if (stats.parentElement !== $('#w-titlerow')) $('#w-titlerow').appendChild(stats);   // views and date sit beside the title
     if (rel.parentElement !== $('#under')) $('#under').append(chips, rel);
   } else {
     if (desc.parentElement === $('#side-desc')) $('#w-chapters').after(desc);
-    if (stats.parentElement !== desc) desc.prepend(stats);
     if (rel.parentElement !== $('#right-col')) $('#right-col').append(chips, rel);
   }
   $('#watch').classList.toggle('lay-panel', on);
@@ -2126,6 +2129,7 @@ $('#side-rail').onclick = (e) => {
 };
 for (const id of ['#chat-box', '#rc-panel']) new MutationObserver(paintRail).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
 wideWin.addEventListener('change', () => placeComments());
+new MutationObserver(() => ($('#w-when').textContent = $('#w-stats').textContent)).observe($('#w-stats'), { childList: true, characterData: true, subtree: true });
 $('#c-place').onclick = () => save({ commentsPlace: commentsAtSide() ? 'below' : 'side' });
 
 // ---------- comments: viewing ----------
@@ -2898,7 +2902,8 @@ const pbox = $('#player-box'), pbarEl = $('#pbar'), pseek = $('#pseek');
 const vdur = () => (isFinite(video.duration) ? video.duration : 0);
 const PTHEMES = ['modern', 'youtube', 'classic', 'glass', 'minimal', 'amoled', 'light'];
 function applyPlayerTheme() {
-  for (const t of PTHEMES) pbox.classList.toggle('pt-' + t, (settings.playerTheme || 'modern') === t && t !== 'youtube');
+  const chosen = settings.playerTheme || 'modern', bar = (settings.skin === '2017' || settings.skin === '2022') && chosen === 'modern' ? 'youtube' : chosen;   // (red from 2017 to 2025)
+  for (const t of PTHEMES) pbox.classList.toggle('pt-' + t, bar === t && t !== 'youtube');
   if (settings.playerAccentOn && /^#[0-9a-f]{6}$/i.test(settings.playerAccent || '')) pbox.style.setProperty('--pb-accent', settings.playerAccent);
   else pbox.style.removeProperty('--pb-accent');
   pbarEl.classList.toggle('q-right', settings.pbSide === 'right');

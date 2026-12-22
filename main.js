@@ -52,6 +52,14 @@ const store = {
   write(o) { fs.mkdirSync(path.dirname(this.file()), { recursive: true }); fs.writeFileSync(this.file(), JSON.stringify(o, null, 2)); },
 };
 
+// New setups start at 1080p. Only changed settings are stored, so an install from before would move with the new default:
+// the first run writes its starting quality down, 1080p for a new one and "highest", as it had, for an older one.
+function startingQuality() {
+  let s = {}, old = false;
+  try { s = JSON.parse(fs.readFileSync(store.file(), 'utf8')); old = true; } catch (e) { if (e.code !== 'ENOENT') return; }   // (a file that cannot be read is left alone)
+  if (s.quality === undefined) store.write({ ...s, quality: old ? 'auto' : '1080' });
+}
+
 // ---------- accounts ----------
 // Sign-in uses Google's own device-code page, so this app never sees a password. Tokens are stored per
 // account and sealed with the OS keyring (safeStorage) when a real keyring backend is available.
@@ -400,7 +408,7 @@ async function installYtdlp() {
 
 // ---------- settings-driven yt-dlp options ----------
 const DEF = {
-  quality: 'auto', fps: 0, codec: 'auto', maxVideoBitrate: 0, audioCodec: 'auto', maxAudioBitrate: 0,
+  quality: '1080', fps: 0, codec: 'auto', maxVideoBitrate: 0, audioCodec: 'auto', maxAudioBitrate: 0,
   dlContainer: 'mp4', dlMaxHeight: 1080, dlCodec: 'auto', dlFps: 0, dlAudioFormat: 'mp3', dlAudioQuality: '0',
   dlEmbedMeta: true, dlEmbedThumb: true, dlEmbedSubs: false, dlSubLangs: 'en.*,en', dlSponsorRemove: false,
   dlTemplate: '%(title)s [%(id)s].%(ext)s', dlRateLimit: '', dlFragments: 4, dlPlaylistFolders: true, dlNotify: true,
@@ -417,12 +425,15 @@ function acodecFilter(c) { return c === 'aac' ? '[acodec^=mp4a]' : c === 'opus' 
 // Highest bitrate first: at the chosen resolution take the format with the most video and audio bitrate (yt-dlp's own
 // default order prefers newer codecs even when they carry less data).
 // 'lang' goes first so the original audio always wins over dubbed tracks (the bitrate order alone picked a dub on some videos).
-const sortArgs = (c) => {
+const sortArgs = (c, cap = 0) => {
   const f = [];
   if (c.audioLang !== 'any') f.push('lang');
+  // The size cap is part of the order, not a filter on height: an upright 1080p video is 1920 high, and a height filter held
+  // it to 480p. yt-dlp's "res" is the shorter side, and "res:1080" takes the largest that does not pass it.
+  if (cap) f.push('res:' + cap);
   // 'proto' keeps plain https formats ahead of the HLS ones: HLS lists an estimated peak bitrate that is often far above what the
   // file really holds, so sorting by it picked slow-starting HLS streams with no extra quality.
-  if (c.maxBitrate !== false) f.push('res', 'fps', 'proto', 'vbr', 'tbr', 'abr', 'asr');
+  if (c.maxBitrate !== false) f.push(...(cap ? [] : ['res']), 'fps', 'proto', 'vbr', 'tbr', 'abr', 'asr');
   return f.length ? ['-S', f.join(',')] : [];
 };
 // A specific audio language (say "es") is asked for first; if the video has no such track the normal pick is used.
@@ -431,6 +442,14 @@ const audioLangFilter = (c) => (/^[a-z]{2,3}(-[A-Za-z0-9]+)?$/.test(c.audioLang 
 // highest bitrate, so picking by bitrate landed on one and the sound failed: "audio element error 4, no supported streams" (Linux has no
 // Dolby decoder). Stereo goes first, as the TV lookup already did: the 5.1 track plays no better on a computer's speakers.
 const PLAYABLE_AUDIO = "[acodec~='^(mp4a|opus)']", STEREO = '[audio_channels<=?2]';
+// The largest picture wanted, as its shorter side in pixels ("1080p" is 1080 wide on an upright video); 0 for no limit.
+// Data saver and power saving lower it.
+function sizeCap(quality, c, perf = {}) {
+  if (quality === 'audio') return 0;
+  const cap = quality === 'best' || quality === 'auto' ? 0 : num(quality) || 0; // 'auto' is the highest the video offers
+  const lim = Math.min(perf.data ? num(c.dataSaverRes) || 480 : Infinity, perf.power ? num(c.powerRes) || 720 : Infinity);
+  return Number.isFinite(lim) ? (cap ? Math.min(cap, lim) : lim) : cap;
+}
 function streamFormat(quality, c, perf = {}) {
   if (HIDDEN && process.env.YT_TEST_BADPICK && !(perf.avoid || []).length) return quality === 'audio' ? 'ba' : 'bv*+ba/b';   // test switch: the pick that was made before, highest bitrate whatever the codec
   const abrCap = perf.data ? Math.min(num(c.maxAudioBitrate) || 999, 96) : num(c.maxAudioBitrate);
@@ -439,20 +458,16 @@ function streamFormat(quality, c, perf = {}) {
   const lf = audioLangFilter(c);
   const no = (perf.avoid || []).map((i) => `[format_id!^=${i}]`).join('');   // sound formats the player already failed on for this video
   if (quality === 'audio') return [lf && `ba${lf}${ac}${STEREO}${abr}${no}`, `ba${ac}${STEREO}${abr}${no}`, `ba${ac}${abr}${no}`, `ba${PLAYABLE_AUDIO}${no}`, `ba${abr}${no}`, `ba${no}`].filter(Boolean).filter((f, i, all) => all.indexOf(f) === i).join('/');
-  let cap = quality === 'best' || quality === 'auto' ? 0 : num(quality) || 0; // 'auto' now means the highest the video offers
-  // Data saver and power saving cap the picture size (and so prefer H.264 below, which most devices decode in hardware).
-  const lim = Math.min(perf.data ? num(c.dataSaverRes) || 480 : Infinity, perf.power ? num(c.powerRes) || 720 : Infinity);
-  if (Number.isFinite(lim)) cap = cap ? Math.min(cap, lim) : lim;
-  const h = cap ? `[height<=${cap}]` : '';
+  const cap = sizeCap(quality, c, perf);
   const fps = num(c.fps) ? `[fps<=${num(c.fps)}]` : '';
   const br = num(c.maxVideoBitrate) ? `[tbr<=${num(c.maxVideoBitrate)}]` : '';
   // "auto" prefers H.264 up to 1080p (best hardware decoding); above that YouTube only offers VP9/AV1.
   const vc = c.codec === 'auto' ? (cap && cap <= 1080 ? vcodecFilter('avc1') : '') : vcodecFilter(c.codec);
   // strictest first; a plain combined stream comes before a sound the player cannot play (a picture without sound is the last resort)
-  return [lf && `bv*${h}${fps}${br}${vc}+ba${lf}${ac}${STEREO}${abr}${no}`, `bv*${h}${fps}${br}${vc}+ba${ac}${STEREO}${abr}${no}`, `bv*${h}${fps}${br}${vc}+ba${ac}${abr}${no}`, `bv*${h}${fps}${br}+ba${PLAYABLE_AUDIO}${abr}${no}`, `bv*${h}${fps}+ba${PLAYABLE_AUDIO}${no}`, `bv*${h}+ba${PLAYABLE_AUDIO}${no}`, `b${h}`, `bv*${h}+ba${no}`].filter(Boolean).filter((f, i, all) => all.indexOf(f) === i).join('/');
+  return [lf && `bv*${fps}${br}${vc}+ba${lf}${ac}${STEREO}${abr}${no}`, `bv*${fps}${br}${vc}+ba${ac}${STEREO}${abr}${no}`, `bv*${fps}${br}${vc}+ba${ac}${abr}${no}`, `bv*${fps}${br}+ba${PLAYABLE_AUDIO}${abr}${no}`, `bv*${fps}+ba${PLAYABLE_AUDIO}${no}`, `bv*+ba${PLAYABLE_AUDIO}${no}`, `b`, `bv*+ba${no}`].filter(Boolean).filter((f, i, all) => all.indexOf(f) === i).join('/');
 }
 function downloadFormat(kind, o, c) {
-  const cap = num(o.height ?? c.dlMaxHeight), h = cap ? `[height<=${cap}]` : '';
+  const cap = num(o.height ?? c.dlMaxHeight);
   const fps = num(c.dlFps) ? `[fps<=${num(c.dlFps)}]` : '';
   const container = o.container || c.dlContainer, pref = o.codec || c.dlCodec;
   // "auto" picks the codec that plays everywhere for the chosen container; YouTube has no H.264 above 1080p,
@@ -461,10 +476,10 @@ function downloadFormat(kind, o, c) {
   if (container === 'mp4') { if (pref === 'auto') vc = cap && cap <= 1080 ? vcodecFilter('avc1') : ''; ac = '[acodec^=mp4a]'; }
   else if (container === 'webm') { if (pref === 'auto') vc = vcodecFilter('vp9'); ac = '[acodec=opus]'; }
   const lf = audioLangFilter(c), chain = [];
-  if (lf) chain.push(`bv*${h}${fps}${vc}+ba${lf}${ac}`);
-  chain.push(`bv*${h}${fps}${vc}+ba${ac}`);
-  if (container === 'webm') chain.push(`bv*${h}${fps}[vcodec~='^(vp0?9|av01)']+ba${ac}`);
-  chain.push(`bv*${h}${fps}${vcodecFilter(pref === 'auto' ? (cap && cap <= 1080 ? 'avc1' : '') : pref)}+ba`, `bv*${h}${fps}+ba`, `bv*${h}+ba`, `b${h}`, 'b');
+  if (lf) chain.push(`bv*${fps}${vc}+ba${lf}${ac}`);
+  chain.push(`bv*${fps}${vc}+ba${ac}`);
+  if (container === 'webm') chain.push(`bv*${fps}[vcodec~='^(vp0?9|av01)']+ba${ac}`);
+  chain.push(`bv*${fps}${vcodecFilter(pref === 'auto' ? (cap && cap <= 1080 ? 'avc1' : '') : pref)}+ba`, `bv*${fps}+ba`, `bv*+ba`, `b`, 'b');
   return chain.join('/');
 }
 // A user-supplied output template must stay inside the download folder.
@@ -493,7 +508,7 @@ function downloadArgs(kind, o = {}, { playlist = false } = {}) {
     if (/^(0|[1-9]\d{1,2}K?)$/i.test(q)) a.push('--audio-quality', /^\d+$/.test(q) && q !== '0' ? q + 'K' : q);
     if (fmt !== 'wav' && c.dlEmbedThumb) a.push('--embed-thumbnail');
   } else {
-    a.push('-f', downloadFormat(kind, o, c), ...sortArgs(c), '--merge-output-format', o.container || c.dlContainer);
+    a.push('-f', downloadFormat(kind, o, c), ...sortArgs(c, num(o.height ?? c.dlMaxHeight)), '--merge-output-format', o.container || c.dlContainer);
     if (c.dlEmbedSubs) a.push('--write-subs', '--embed-subs', '--sub-langs', String(c.dlSubLangs || 'en.*,en'));
     if (c.dlEmbedThumb && (o.container || c.dlContainer) !== 'webm') a.push('--embed-thumbnail');
   }
@@ -896,7 +911,7 @@ function videoInfo(id) {
     const r = {
       // (when YouTube refuses the anonymous player, as it does on many VPNs, the basic details are empty; the watch page part still has them)
       id, title: b.title || txt(info.primary_info?.title), channel: b.author || txt(info.secondary_info?.owner?.author?.name), channelId: b.channel_id || info.secondary_info?.owner?.author?.id,
-      views: b.view_count ?? (parseInt(String(txt(info.primary_info?.view_count?.original_view_count) || txt(info.primary_info?.view_count?.view_count) || '').replace(/[^\d]/g, ''), 10) || undefined),
+      views: b.view_count ?? (parseInt(String(txt(info.primary_info?.view_count?.view_count)).replace(/[^\d]/g, ''), 10) || Number(info.primary_info?.view_count?.original_view_count) || undefined),
       likes: b.like_count, description: b.short_description || txt(info.secondary_info?.description),
       duration: b.duration, keywords: b.keywords || [], isLive: b.is_live, hasChat: !!info.livechat && !info.livechat.is_replay,
       published: txt(info.primary_info?.published) || '',
@@ -996,7 +1011,7 @@ function resolveVideo(id, quality, perf, safe, fallbacks) {
   perf = { data: !!perf?.data, power: !!perf?.power, avoid: perf?.avoid || [] };
   const key = resolveKey(id, q, c, perf, safe) + [...skip].join(), hit = resolveCache.get(key);
   if (hit && Date.now() - hit.at < 25 * 60 * 1000) return hit.p;
-  const args = ['-g', '-f', streamFormat(q, c, perf), ...(safe || perf.data || perf.power ? [] : sortArgs(c)), '--no-playlist', `https://www.youtube.com/watch?v=${id}`];
+  const args = ['-g', '-f', streamFormat(q, c, perf), ...sortArgs(safe || perf.data || perf.power ? { maxBitrate: false, audioLang: 'any' } : c, sizeCap(q, c, perf)), '--no-playlist', `https://www.youtube.com/watch?v=${id}`];
   const parse = (out, limited = false) => { const lines = out.trim().split('\n').filter(Boolean); if (!lines.length) throw new Error('No playable stream found.'); return { lines, limited }; };
   // Skipping yt-dlp's HLS lookup saves most of a second; the plain https formats are the ones used anyway. Live streams and the
   // odd video that only has HLS fail that way, so those are asked again the full way.
@@ -2092,6 +2107,7 @@ try {
 } catch {}
 
 app.whenReady().then(() => {
+  try { startingQuality(); } catch (e) { dlog('warn', 'could not record the starting quality: ' + e.message); }
   if (lockLost) return;
   // Nothing in the app needs camera, microphone, location and so on: refuse every permission except full screen.
   require('electron').session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'fullscreen'));

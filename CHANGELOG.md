@@ -2,13 +2,21 @@
 
 ## Unreleased
 
-Follows the changes youtube.com has been making.
+Follows the changes youtube.com has been making, and lets you keep an older look.
 
-- A new watch page layout, on by default: the video with the suggested videos in a grid under it, and one panel on the right with a strip of buttons for the description, the comments, the chapters and transcript, and the live chat. Pressing the open one again closes the panel and widens the video. Narrow windows, theater mode and Shorts keep the old arrangement. To go back to it everywhere: Settings, Layout, Watch page layout, Classic. (YouTube is testing this layout and not everyone has it on the web.)
+- New: a YouTube theme switch, under Settings, Appearance, with one choice for each of YouTube's big redesigns:
+  - Modern (2026), the default. The video with the suggested videos in a grid under it, and one panel on the right with a strip of buttons for the description, the comments, the chapters and transcript, and the live chat. Pressing the open one again closes the panel and widens the video. Counts are written short ("23M", "12y ago"), channel pages show subscriber and video counts as an icon with a number, and Share and Save are round icon buttons. Narrow windows, theater mode and Shorts keep the older arrangement. (YouTube is still testing this layout, so not everyone sees it on the web.)
+  - 2022 to 2025: description and comments under the video, full counts, labelled buttons, the red player bar.
+  - Material (2017): the same arrangement with square corners, a red Subscribe button and capitals on the actions.
+  - Classic (2012), as before. If you used the Classic skin, it is still selected.
+- The "Theme" setting for colors is now called "Colors".
+- The description shows the date a video was uploaded ("Nov 10, 2014") in place of "12 years ago", and so does Video details.
+- New installs start at 1080p at its highest bitrate instead of the highest resolution on offer, which could buffer or stutter. An existing install keeps what it had; you can pick 1080p under Settings, Video & audio, Resolution.
+- Fixed: with a resolution limit, vertical videos such as Shorts were held to a much lower one (a 1080p limit gave 480p). The limit now goes by the shorter side, for playing and for downloads.
+- Fixed: when a stream failed to load, the error was written over the views and date. It has its own line now.
+- Fixed: the view count was missing when YouTube refused the anonymous player.
 - Fixed: suggested videos showed no view count. YouTube now sends it without the word "views", which the app relied on.
-- Counts and dates under videos are written the short way youtube.com now writes them: a play mark with "23M", then "12y ago".
-- Channel pages show a verified tick, and subscriber and video counts as an icon with a number.
-- Share and Save under the video are round icon buttons, and the More button's dots run across.
+- Channel pages show a verified tick.
 
 ## 0.18.4
 

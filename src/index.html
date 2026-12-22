@@ -101,7 +101,8 @@
       </div>
     </div>
     <div id="details">
-      <div id="w-titlerow"><h1 id="w-title"></h1></div>
+      <div id="w-titlerow"><h1 id="w-title"></h1><span id="w-when"></span></div>
+      <div id="w-error" class="box" role="alert" hidden></div>
       <div id="w-channel-row">
         <img id="w-avatar" alt="">
         <div id="w-channel-text"><a id="w-ch"></a><span id="w-subs"></span></div>
@@ -109,10 +110,10 @@
         <button id="w-bell" class="pillbtn" title="Notifications for this channel"><i data-ic="bell"></i></button>
         <span class="grow"></span>
         <span id="rate" class="chip"><button id="r-like" title="Like"><i data-ic="up"></i><span id="r-likes"></span></button><button id="r-dislike" title="Dislike"><i data-ic="down"></i><span id="r-dislikes"></span></button></span>
-        <button id="w-share" class="pillbtn round" title="Share" aria-label="Share"><i data-ic="share"></i></button>
-        <button id="w-save" class="pillbtn round" title="Save" aria-label="Save"><i data-ic="bookmark"></i></button>
+        <button id="w-share" class="pillbtn round" title="Share" aria-label="Share"><i data-ic="share"></i><span class="lb">Share</span></button>
+        <button id="w-save" class="pillbtn round" title="Save" aria-label="Save"><i data-ic="bookmark"></i><span class="lb">Save</span></button>
         <button id="w-dl" class="pillbtn" title="Download"><i data-ic="download"></i><span class="lb">Download</span></button>
-        <button id="w-more" class="pillbtn round" title="More" aria-label="More"><i data-ic="dotsh"></i></button>
+        <button id="w-more" class="pillbtn" title="More" aria-label="More"><i data-ic="dotsh" data-cls="d-new"></i><i data-ic="dots" data-cls="d-old"></i></button>
       </div>
       <div id="w-chapters" class="box" hidden></div>
       <div id="w-desc" class="box collapsed">

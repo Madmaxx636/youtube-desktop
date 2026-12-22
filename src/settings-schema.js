@@ -1,7 +1,7 @@
 // Declarative settings: each tab lists groups of controls. The panel renderer in app.js builds the UI from
 // this, and DEFAULTS is the single source for first-run values.
 const opt = (...pairs) => pairs.map((p) => (Array.isArray(p) ? p : [String(p), String(p)]));
-const RES = opt(['auto', 'Highest available (maximum bitrate)'], ['2160', '2160p (4K)'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p'], ['240', '240p'], ['144', '144p'], ['audio', 'Audio only']);
+const RES = opt(['auto', 'Highest available (maximum bitrate)'], ['2160', '2160p (4K)'], ['1440', '1440p'], ['1080', '1080p (default)'], ['720', '720p'], ['480', '480p'], ['360', '360p'], ['240', '240p'], ['144', '144p'], ['audio', 'Audio only']);
 const DL_RES = opt(['0', 'Highest available'], ['2160', '2160p (4K)'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']);
 const CODECS = opt(['auto', 'Automatic'], ['avc1', 'H.264 (AVC)'], ['vp9', 'VP9'], ['av01', 'AV1']);
 const THEME_LIST = opt(['auto', 'Match system'], ['dark', 'Dark'], ['light', 'Light'], ['amoled', 'AMOLED black'], ['nord', 'Nord'], ['dracula', 'Dracula'], ['solarized', 'Solarized dark'], ['custom', 'Custom colors…']);
@@ -12,7 +12,7 @@ const SCHEMA = {
     volumeBoost: '0', rememberPerChannel: true, startPage: 'home', logoGoes: 'home', chaptersPlace: 'side', sidePanel: true, relatedChips: true, relatedCount: '60', tabsBar: true, classicMode: 'auto', notifyOn: true, notifyWhen: 'background', notifySound: true, notifyUploadsOn: true, notifyUploadMode: 'bell', notifyInterval: 30, notifySleep: true, notifyQueue: true, notifyUpdate: true, notifyPlaying: false, autoUpdateCheck: true, playerTheme: 'modern', playerAccentOn: false, playerAccent: '#ff3b3b', pbSide: 'right', pbAutoplay: true, seekPreview: true, stableAudio: 'levels', stableBoost: true, stableCompress: 'strong', dimWatched: true, pageAnim: 'slide', swipeNav: true, swipeDistance: 150, swipeInvert: false, hideShorts: true, chatHidden: false, closeToTray: false, windowSystem: 'auto',
     commentsPlace: 'below', commentsSideHeight: 75, commentsAuto: true, commentsSortDefault: 'TOP_COMMENTS', commentsSize: 100, commentsDensity: 'comfortable', commentsLines: '5', commentsAvatars: true, commentsLikes: true, commentsBadges: true, commentsActions: true, commentsBlock: '', commentsHideLinks: false, composerStyle: 'expand', composerSubmit: 'ctrl', composerConfirm: true, composerDrafts: true, composerCounter: true, afterPost: 'newest',
     autoplayMode: 'endless', dataSaver: false, powerSaver: false, powerAuto: 'off', dataSaverRes: '480', powerRes: '720', touchMode: 'auto', watchedAt: '50', syncHistory: true, endScreen: true, endGrid: '3x1', autoplayDelay: '8', rememberVolume: true, searchView: 'list', resume: true, rememberSpeed: true, defaultSpeed: '1', defaultVolume: 100, sleepFade: '0', sleepAction: 'pause',
-    quality: 'auto', maxBitrate: true, audioLang: 'original', fps: '0', codec: 'auto', maxVideoBitrate: '0', audioCodec: 'auto', maxAudioBitrate: '0', bufferProxy: true, bufferSeconds: '180', bufferMaxMB: '1024', prefetchNext: true, bellOn: true, floatPlayer: true, floatSize: 'medium', floatCorner: 'br',
+    quality: '1080', maxBitrate: true, audioLang: 'original', fps: '0', codec: 'auto', maxVideoBitrate: '0', audioCodec: 'auto', maxAudioBitrate: '0', bufferProxy: true, bufferSeconds: '180', bufferMaxMB: '1024', prefetchNext: true, bellOn: true, floatPlayer: true, floatSize: 'medium', floatCorner: 'br',
     dlContainer: 'mp4', dlMaxHeight: '1080', dlCodec: 'auto', dlFps: '0', dlAudioFormat: 'mp3', dlAudioQuality: '0',
     dlEmbedMeta: true, dlEmbedThumb: true, dlEmbedSubs: false, dlSubLangs: 'en.*,en', dlSponsorRemove: false,
     dlTemplate: '%(title)s [%(id)s].%(ext)s', dlRateLimit: '', dlFragments: '4', dlPlaylistFolders: true, dlNotify: true,
@@ -20,7 +20,7 @@ const SCHEMA = {
     miniSize: 'medium', miniCorner: 'bottom-right', miniOnTop: true, miniOpacity: 100, miniFrameless: true, miniOnMinimize: false, miniMargin: 16,
     skin: 'modern', theme: 'dark', accent: '#ff0000', cBg: '#0f0f0f', cSurface: '#272727', cText: '#f1f1f1', cLink: '#3ea6ff', uiScalePct: 100, fontSize: 14, iconSize: 20, density: 'comfortable', css: '',
     gridSize: 300, thumbHD: true, sidebarDefault: true, sidebarWidth: 240, sidebarAutoHide: 'watch', relatedWidth: 400, toolbarSize: 40, toolLabels: false, showToolbar: false, pbTheater: true, pbCaptions: true, pbSleep: true, pbQuality: true, pbSpeed: false, menuActions: null, nav_home: true, nav_shorts: true, nav_subs: true, nav_playlists: true, nav_history: true, nav_watchlater: true, nav_downloads: true,
-    watchLayout: 'panel', watchRelated: 'side', theater: false, commentsHidden: false, descExpanded: false, showDislikes: true,
+    watchRelated: 'side', theater: false, commentsHidden: false, descExpanded: false, showDislikes: true,
     subsView: 'grouped', subsGroupBy: 'date', subsHideWatched: true, subsSort: 'new', subsLayout: 'list',
     sponsorblock: true, sbc_sponsor: true, sbc_selfpromo: true, sbc_interaction: true, sbc_intro: true, sbc_outro: true, sbc_preview: false, sbc_music_offtopic: false, sbc_filler: false,
     dearrow: true, ryd: true, pauseHistory: false, signinFallback: true, cookiesBrowser: 'none', cookiesFile: '', autocorrect: true, miniConfirmClose: true, devMode: false, devVerbose: false,
@@ -165,7 +165,7 @@ const SCHEMA = {
     ] },
     { id: 'appearance', label: 'Appearance', groups: [
       { title: 'Video player', items: [
-        { key: 'playerTheme', type: 'select', label: 'Player theme', options: opt(['modern', 'Modern (like YouTube today, blue)'], ['youtube', 'YouTube (dark fade, red)'], ['classic', 'Classic (solid bar, blue)'], ['glass', 'Glass (floating, blurred)'], ['minimal', 'Minimal (thin line)'], ['amoled', 'AMOLED black (green)'], ['light', 'Light (white bar)']) },
+        { key: 'playerTheme', type: 'select', label: 'Player theme', options: opt(['modern', 'Modern (like YouTube today, blue)'], ['youtube', 'YouTube (dark fade, red)'], ['classic', 'Classic (solid bar, blue)'], ['glass', 'Glass (floating, blurred)'], ['minimal', 'Minimal (thin line)'], ['amoled', 'AMOLED black (green)'], ['light', 'Light (white bar)']), hint: 'With the 2017 and 2022 YouTube themes, "Modern" gives the red bar of those years.' },
         { key: 'playerAccentOn', type: 'toggle', label: 'Use my own accent color for the player' },
         { key: 'playerAccent', type: 'color', label: 'Player accent color', when: (s) => s.playerAccentOn },
         { key: 'seekPreview', type: 'toggle', label: 'Show a picture of the video when hovering over the seek bar' },
@@ -177,9 +177,9 @@ const SCHEMA = {
         { key: 'dimWatched', type: 'toggle', label: 'Fade out videos I have watched', hint: 'Turn off to show watched videos normally, with just the red progress bar.' },
       ] },
       { title: 'Look', items: [
-        { key: 'skin', type: 'select', label: 'Skin', options: opt(['modern', 'Modern'], ['classic', 'Classic (2012)']), hint: 'Classic has its own colors (light or dark, see the next option) and ignores the theme below.' },
-        { key: 'classicMode', type: 'select', label: 'Classic skin colors', options: opt(['auto', 'Follow the theme (dark theme gives dark Classic)'], ['light', 'Always light'], ['dark', 'Always dark']), when: (s) => s.skin === 'classic' },
-        { key: 'theme', type: 'select', label: 'Theme', options: THEME_LIST },
+        { key: 'skin', type: 'select', label: 'YouTube theme', options: opt(['modern', 'Modern (2026, the newest)'], ['2022', '2022 to 2025'], ['2017', 'Material (2017)'], ['classic', 'Classic (2012)']), hint: 'How YouTube looked at each of its big redesigns. Modern has the video details and comments in a side panel; the others have them under the video.' },
+        { key: 'classicMode', type: 'select', label: 'Classic theme colors', options: opt(['auto', 'Follow the colors below (dark colors give dark Classic)'], ['light', 'Always light'], ['dark', 'Always dark']), when: (s) => s.skin === 'classic' },
+        { key: 'theme', type: 'select', label: 'Colors', options: THEME_LIST },
         { key: 'accent', type: 'color', label: 'Accent color' },
         { key: 'cBg', type: 'color', label: 'Background', when: (s) => s.theme === 'custom' },
         { key: 'cSurface', type: 'color', label: 'Panels and buttons', when: (s) => s.theme === 'custom' },
@@ -207,7 +207,6 @@ const SCHEMA = {
         { key: 'nav_watchlater', type: 'toggle', label: 'Watch later' }, { key: 'nav_downloads', type: 'toggle', label: 'Downloads' },
       ] },
       { title: 'Watch page', items: [
-        { key: 'watchLayout', type: 'select', label: 'Watch page layout', options: opt(['panel', 'Side panel, as youtube.com now has it'], ['classic', 'Classic: description and comments under the video']), hint: 'The side panel puts the suggested videos under the player. Narrow windows and theater mode use the classic layout.' },
         { key: 'theater', type: 'toggle', label: 'Theater mode (wide player)' },
         { key: 'floatPlayer', type: 'toggle', label: 'Keep the video playing in a corner while I browse', hint: 'Going to the home page, a channel, a playlist or subscriptions keeps the video going in a small player you can close or click to go back to.' },
         { key: 'floatSize', type: 'select', label: 'Floating player size', options: opt(['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']), when: (s) => s.floatPlayer !== false },
@@ -225,7 +224,7 @@ const SCHEMA = {
         { key: 'showToolbar', type: 'toggle', label: 'Also show the button row under the video', hint: 'All actions are in the ⋮ menu on the video. Turn this on to keep them below the video as well.' },
         { key: 'toolbarSize', type: 'range', label: 'Under-video button size', min: 28, max: 64, step: 2, unit: ' px', when: (s) => s.showToolbar },
         { key: 'toolLabels', type: 'toggle', label: 'Show text labels on those buttons', when: (s) => s.showToolbar },
-        { key: 'relatedWidth', type: 'range', label: 'Related videos column width (the side panel uses it too)', min: 280, max: 600, step: 10, unit: ' px', when: (s) => s.watchRelated === 'side' || s.watchLayout !== 'classic' },
+        { key: 'relatedWidth', type: 'range', label: 'Related videos column width (Modern uses it for the side panel)', min: 280, max: 600, step: 10, unit: ' px', when: (s) => s.watchRelated === 'side' || s.skin === 'modern' },
         { key: 'watchRelated', type: 'select', label: 'Related videos', options: opt(['side', 'Beside the video'], ['below', 'Below'], ['hidden', 'Hidden']) },
         { key: 'descExpanded', type: 'toggle', label: 'Show the full description by default' },
         { key: 'commentsHidden', type: 'toggle', label: 'Hide comments' },
@@ -246,9 +245,9 @@ const SCHEMA = {
     ] },
     { id: 'comments', label: 'Comments', groups: [
       { title: 'Where the comments go', items: [
-        { type: 'info', text: 'With the side panel layout the comments are in the panel. To place them yourself, choose the classic layout under Layout, Watch page layout.', when: (s) => s.watchLayout !== 'classic' },
-        { key: 'commentsPlace', when: (s) => s.watchLayout === 'classic', type: 'select', label: 'Placement', options: opt(['below', 'Below the video (the original place)'], ['side', 'In the side column, where live chat would be'], ['side-normal', 'In the side column, but below the video in theater mode']), hint: 'You can also flip it with the button on the comments header.' },
-        { key: 'commentsSideHeight', type: 'range', label: 'Side panel height', min: 40, max: 95, step: 5, unit: '% of the window', when: (s) => s.watchLayout === 'classic' && (s.commentsPlace === 'side' || s.commentsPlace === 'side-normal') },
+        { type: 'info', text: 'With the Modern theme the comments are in the side panel. To place them yourself, choose an older YouTube theme under Appearance.', when: (s) => s.skin === 'modern' },
+        { key: 'commentsPlace', when: (s) => s.skin !== 'modern', type: 'select', label: 'Placement', options: opt(['below', 'Below the video (the original place)'], ['side', 'In the side column, where live chat would be'], ['side-normal', 'In the side column, but below the video in theater mode']), hint: 'You can also flip it with the button on the comments header.' },
+        { key: 'commentsSideHeight', type: 'range', label: 'Side panel height', min: 40, max: 95, step: 5, unit: '% of the window', when: (s) => s.skin !== 'modern' && (s.commentsPlace === 'side' || s.commentsPlace === 'side-normal') },
       ] },
       { title: 'Viewing', items: [
         { key: 'commentsAuto', type: 'toggle', label: 'Load comments automatically', hint: 'Off shows a “Show comments” button instead, which saves data.' },

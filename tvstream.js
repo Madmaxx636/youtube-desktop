@@ -10,6 +10,8 @@
 // Nothing here is written to the account; it only reads what a TV app would read.
 
 const crypto = require('crypto');
+// A picture's size as YouTube names it: the shorter side, so an upright 1080x1920 is 1080p.
+const shortSide = (f) => Math.min(f.width || f.height || 0, f.height || 0);
 
 // Public API key that YouTube's own BotGuard requests carry (found in its web pages).
 const GOOGLE_API_KEY = 'AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw';
@@ -227,17 +229,17 @@ module.exports = function createTvStream({ authed, electron, cfg, dlog = () => {
     const lim = Math.min(perf.data ? num(c.dataSaverRes) || 480 : Infinity, perf.power ? num(c.powerRes) || 720 : Infinity);
     if (Number.isFinite(lim)) cap = cap ? Math.min(cap, lim) : lim;
     let vids = adaptive.filter(isVideo);
-    if (cap) { const v = vids.filter((f) => (f.height || 0) <= cap); if (v.length) vids = v; }
+    if (cap) { const v = vids.filter((f) => shortSide(f) <= cap); if (v.length) vids = v; }
     if (num(c.fps)) { const v = vids.filter((f) => (f.fps || 30) <= num(c.fps)); if (v.length) vids = v; }
     if (num(c.maxVideoBitrate)) { const v = vids.filter((f) => (f.averageBitrate || f.bitrate || 0) / 1000 <= num(c.maxVideoBitrate)); if (v.length) vids = v; }
     const want = c.codec === 'auto' ? (cap && cap <= 1080 ? /avc1/ : null) : c.codec === 'avc1' ? /avc1/ : c.codec === 'vp9' ? /vp0?9/ : c.codec === 'av01' ? /av01/ : null;
     if (want) { const v = vids.filter((f) => want.test(codecOf(f))); if (v.length) vids = v; }
-    const video = vids.slice().sort((a, b) => (b.height || 0) - (a.height || 0) || (b.fps || 0) - (a.fps || 0) || (b.averageBitrate || b.bitrate || 0) - (a.averageBitrate || a.bitrate || 0))[0] || null;
+    const video = vids.slice().sort((a, b) => shortSide(b) - shortSide(a) || (b.fps || 0) - (a.fps || 0) || (b.averageBitrate || b.bitrate || 0) - (a.averageBitrate || a.bitrate || 0))[0] || null;
     if (video && audio) return { video, audio };
     // no separate streams: the best combined one (usually 360p)
     let comb = combined.slice();
-    if (cap) { const v = comb.filter((f) => (f.height || 0) <= cap); if (v.length) comb = v; }
-    const one = comb.sort((a, b) => (b.height || 0) - (a.height || 0))[0];
+    if (cap) { const v = comb.filter((f) => shortSide(f) <= cap); if (v.length) comb = v; }
+    const one = comb.sort((a, b) => shortSide(b) - shortSide(a))[0];
     return one ? { video: one, audio: null } : null;
   }
 
