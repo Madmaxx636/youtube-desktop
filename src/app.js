@@ -29,6 +29,14 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let ytProg = lsGet('ytprogress', {});
 const progOf = (v) => Math.max(lsGet('progress', {})[v.id]?.pct || 0, ytProg[v.id] || 0, v.watchedPct || 0) || (settings.dimWatched === false && isWatched(v.id) ? 100 : 0); // watched but not faded: show a full bar instead
 const fmtNum = (n) => (n == null ? '' : Intl.NumberFormat('en', { notation: 'compact' }).format(n));
+// The short forms youtube.com writes under a video: "23M" for "23M views", "12y ago" for "12 years ago".
+const shortViews = (s) => (/^no views$/i.test(s || '') ? s : String(s || '').replace(/\s*views?$/i, ''));
+const shortAge = (s) => String(s || '').replace(/(\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago/i, (_, n, u) => n + ({ second: 's', minute: 'm', hour: 'h', day: 'd', week: 'w', month: 'mo', year: 'y' })[u.toLowerCase()] + ' ago');
+// Under a card: the play triangle with the count, then the age. A live stream's "1.2K watching" keeps its word instead.
+const cardStats = (v) => {
+  const n = shortViews(v.views), live = /watching|waiting/i.test(n);
+  return [n && `<span class="vw" title="${esc(v.views)}">${live ? '' : ic('tri')}${esc(n)}</span>`, v.published && `<span>${esc(shortAge(v.published))}</span>`].filter(Boolean).join('');
+};
 const isWatched = (id) => !!lsGet('watched', {})[id];
 function setWatched(ids, on) {
   const w = lsGet('watched', {});
@@ -576,7 +584,7 @@ function card(v, opts = {}) {
   const el = document.createElement('div');
   el.className = 'card' + (isWatched(v.id) && opts.dim ? ' watched' : '');
   el.innerHTML = `<div class="th${prog > 1 ? ' hasbar' : ''}"><img loading="lazy" decoding="async" src="${esc(v.thumb)}">${v.duration ? `<span class="dur">${esc(v.duration)}</span>` : ''}${prog > 1 ? `<div class="bar" style="width:${Math.min(100, prog)}%"></div>` : ''}${isWatched(v.id) && opts.dim ? '<span class="wbadge">Watched</span>' : ''}</div>
-    <div class="ci">${opts.avatar ? `<img class="cardav" loading="lazy" decoding="async" alt="" ${v.channelThumb ? `src="${esc(v.channelThumb)}"` : ''} ${v.channelId ? `data-ch="${esc(v.channelId)}"` : ''}>` : ''}<h3>${esc(v.title)}</h3><div class="meta">${v.channelId ? `<a data-ch="${esc(v.channelId)}">${esc(v.channel)}</a>` : esc(v.channel)}${v.verified ? `<span class="vf" title="Verified">${ic('check')}</span>` : ''}<br>${esc([v.views, v.published].filter(Boolean).join(' • '))}</div></div>`;
+    <div class="ci">${opts.avatar ? `<img class="cardav" loading="lazy" decoding="async" alt="" ${v.channelThumb ? `src="${esc(v.channelThumb)}"` : ''} ${v.channelId ? `data-ch="${esc(v.channelId)}"` : ''}>` : ''}<h3>${esc(v.title)}</h3><div class="meta">${v.channelId ? `<a data-ch="${esc(v.channelId)}">${esc(v.channel)}</a>` : esc(v.channel)}${v.verified ? `<span class="vf" title="Verified">${ic('check')}</span>` : ''}<br>${cardStats(v)}</div></div>`;
   if (opts.actions) {
     const w = isWatched(v.id), qa = document.createElement('div'); qa.className = 'qa';
     qa.innerHTML = `<button data-q="later" title="Watch later">${ic('clock')}</button><button data-q="watched" title="${w ? 'Mark unwatched' : 'Mark watched'}">${ic(w ? 'undo' : 'check')}</button>`;
@@ -732,7 +740,7 @@ function videoRow(v, queueList) {
   const el = document.createElement('div'); el.className = 'vrow' + (isWatched(v.id) && view === 'subs' ? ' watched' : ''); el._v = v;
   const pr = progOf(v);
   el.innerHTML = `<div class="th${pr > 1 ? ' hasbar' : ''}"><img loading="lazy" decoding="async" src="${esc(v.thumb)}">${v.duration ? `<span class="dur">${esc(v.duration)}</span>` : ''}${pr > 1 ? `<div class="bar" style="width:${Math.min(100, pr)}%"></div>` : ''}</div>
-    <div class="info"><h3>${esc(v.title)}</h3><div class="meta">${esc([v.views, v.published].filter(Boolean).join(' • '))}</div>
+    <div class="info"><h3>${esc(v.title)}</h3><div class="meta">${esc([shortViews(v.views), shortAge(v.published)].filter(Boolean).join(' • '))}</div>
     <div class="chan">${v.channelThumb ? `<img loading="lazy" decoding="async" src="${esc(v.channelThumb)}">` : ''}${v.channelId ? `<a class="linkish" data-ch="${esc(v.channelId)}">${esc(v.channel)}</a>` : `<span>${esc(v.channel)}</span>`}${v.verified ? `<span class="vf" title="Verified">${ic('check')}</span>` : ''}</div>
     ${v.snippet ? `<div class="snip">${esc(v.snippet)}</div>` : ''}${(v.badges || []).length ? `<div class="badges">${v.badges.map((b) => `<span>${esc(b)}</span>`).join('')}</div>` : ''}</div>`;
   el.onclick = (e) => { const c = e.target.closest('[data-ch]'); if (c) { e.stopPropagation(); return openChannel(c.dataset.ch); } queue = queueList; openVideo(v); };
@@ -927,7 +935,7 @@ function listRow(v, opts = {}) {
   const vw = views ? `<span class="vw">${ic('tri')}${esc(views)}</span>` : '';
   el.innerHTML = `<div class="th${pr > 1 ? ' hasbar' : ''}"><img loading="lazy" decoding="async" src="${esc(v.thumb)}">${v.duration ? `<span class="dur">${esc(v.duration)}</span>` : ''}${pr > 1 ? `<div class="bar" style="width:${Math.min(100, pr)}%"></div>` : ''}
       <div class="qa"><button data-q="later" title="Watch later">${ic('clock')}</button><button data-q="queue" title="Add to queue">${ic('listplus')}</button></div></div>
-    <div class="info"><h3>${esc(v.title)}</h3>${opts.big ? `<div class="l2">${chan}${vw}</div>` : `<div class="l2">${chan}</div><div class="l3">${views ? `<span class="vw" style="margin-left:0">${ic('tri')}${esc(views)}</span>` : ''}${v.published ? `<span>${esc(v.published)}</span>` : ''}</div>`}</div>`;
+    <div class="info"><h3>${esc(v.title)}</h3>${opts.big ? `<div class="l2">${chan}${vw}</div>` : `<div class="l2">${chan}</div><div class="l3">${views ? `<span class="vw" style="margin-left:0">${ic('tri')}${esc(views)}</span>` : ''}${v.published ? `<span>${esc(shortAge(v.published))}</span>` : ''}</div>`}</div>`;
   el.querySelector('.qa').onclick = (e) => {
     e.stopPropagation(); const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.q === 'later') { toggleList('watchlater', v); toast(inList('watchlater', v.id) ? 'Saved to Watch later' : 'Removed from Watch later'); } else queueAdd(v, false);
@@ -1083,7 +1091,9 @@ async function openChannel(id, tab = 'Home', sort) {
   const subbed = isSub(id);
   box.innerHTML = `${info.banner ? `<div class="ch-banner" style="background-image:url('${esc(info.banner)}')"></div>` : ''}
     <div class="ch-head"><img class="ch-av" ${info.avatar ? `src="${esc(info.avatar)}"` : ''}>
-      <div class="ch-meta"><h1>${esc(info.name)}</h1><div class="ch-line">${[info.handle, info.subs, info.videosCount].filter(Boolean).map(esc).join(' • ')}</div>
+      <div class="ch-meta"><h1>${esc(info.name)}${info.verified ? `<span class="vf" title="Verified">${ic('check')}</span>` : ''}</h1><div class="ch-line">${[info.handle && `<span>${esc(info.handle)}</span>`,
+        info.subs && `<span class="st" title="${esc(info.subs)}">${ic('people')}${esc(info.subs.replace(/\s*subscribers?$/i, ''))}</span>`,
+        info.videosCount && `<span class="st" title="${esc(info.videosCount)}">${ic('vidbox')}${esc(info.videosCount.replace(/\s*videos?$/i, ''))}</span>`].filter(Boolean).join('')}</div>
       ${info.description ? `<div class="ch-desc">${esc(info.description.split('\n')[0].slice(0, 160))} <a class="linkish" data-tab="About">more</a></div>` : ''}
       <button id="ch-sub" class="${subbed ? 'on' : ''}">${subbed ? '✓ Subscribed' : 'Subscribe'}</button></div></div>
     <div class="ch-tabs">${info.tabs.map((t) => `<a data-tab="${t}">${t}</a>`).join('')}</div><div id="ch-body"></div>`;
@@ -1885,7 +1895,7 @@ async function openVideo(v, opts = {}) {
   renderTabs(); if (!document.hasFocus() || document.hidden) api.notify('playing', 'Now playing', v.title || '', v.id).catch(() => {});
   $('#w-title').textContent = v.title;
   $('#w-ch').textContent = v.channel || ''; $('#w-subs').textContent = ''; $('#r-likes').textContent = ''; $('#r-dislikes').textContent = ''; updateRateButtons(); $('#w-avatar').removeAttribute('src'); delete $('#w-avatar').dataset.avTried;
-  $('#w-stats').textContent = [v.views, v.published].filter(Boolean).join(' • ');
+  $('#w-stats').textContent = [v.views, shortAge(v.published)].filter(Boolean).join(' • ');
   $('#w-desc-text').textContent = ''; $('#c-list').innerHTML = ''; $('#c-more').innerHTML = ''; $('#c-note').innerHTML = ''; $('#c-find').value = ''; $('#c-title').textContent = 'Comments';
   commentSort = settings.commentsSortDefault || 'TOP_COMMENTS'; $('#c-sort').value = commentSort; cState = { id: v.id, more: null, hidden: 0, total: '', shown: 0, showHidden: false, force: false }; renderComposer(); $('#related').innerHTML = ''; renderUpNext(); chapters = []; $('#w-chapters').hidden = true;
   $('#w-desc').classList.toggle('collapsed', !settings.descExpanded); $('#desc-toggle').textContent = settings.descExpanded ? 'Show less' : '...more'; $('#desc-toggle').hidden = true;
@@ -1922,7 +1932,7 @@ async function openVideo(v, opts = {}) {
     if (info.likes && !$('#r-likes').textContent) $('#r-likes').textContent = fmtNum(info.likes);
     daBranding(v.id).then((b) => { const r = daPick(b, v.id); if (settings.dearrow && !perf.data && r?.title && current?.id === v.id) { $('#w-title').title = info.title || v.title; $('#w-title').textContent = r.title; } });
 
-    $('#w-stats').textContent = [info.views != null ? fmtNum(info.views) + ' views' : '', info.relative || info.published].filter(Boolean).join(' • ');
+    $('#w-stats').textContent = [info.views != null ? fmtNum(info.views) + ' views' : '', shortAge(info.relative || info.published)].filter(Boolean).join(' • ');
     $('#w-desc-text').innerHTML = rich(info.description || '');
     $('#desc-toggle').hidden = $('#w-desc-text').scrollHeight < 72; // short descriptions need no toggle
     updateChannelRow(); renderToolbar(); applyStableAudio();
@@ -2067,7 +2077,7 @@ $('#chat-web').onclick = () => lchat && api.openExternal('https://www.youtube.co
 // ---------- comments: where they live ----------
 // 'below' = under the description (the original place). 'side' = in the right column above the related videos, where live chat
 // sits on YouTube. 'side-normal' = the same, but they drop back below the video while theater mode is on.
-const commentsAtSide = () => settings.commentsPlace === 'side' || (settings.commentsPlace === 'side-normal' && !settings.theater);
+const commentsAtSide = () => panelLayout() || settings.commentsPlace === 'side' || (settings.commentsPlace === 'side-normal' && !settings.theater);
 function placeComments() {
   const side = inShorts() || commentsAtSide(), box = $('#comments-box'), target = side ? $('#side-comments') : $('#details');
   if (box.parentElement !== target) target.appendChild(box);
@@ -2075,7 +2085,47 @@ function placeComments() {
   $('#c-place').innerHTML = ic(side ? 'panelbottom' : 'panelright');
   $('#c-place').title = side ? 'Move the comments below the video' : 'Move the comments to the side';
   document.documentElement.style.setProperty('--c-side-h', settings.commentsSideHeight || 75);
+  placeLayout();
 }
+// ---------- the watch page with a side panel, as youtube.com now lays it out ----------
+// The player on the left with the suggested videos as a grid under it; on the right one panel, switched by a narrow strip of
+// buttons, holding the description, the comments, the chapters and transcript, or the live chat. It needs a wide window;
+// theater mode and Shorts keep the older arrangement.
+const wideWin = matchMedia('(min-width: 1100px)');
+const panelLayout = () => settings.watchLayout !== 'classic' && !settings.theater && wideWin.matches && !inShorts();
+let panelPick = lsGet('x.panel', 'comments');   // which part of the panel is wanted; '' = closed
+function placeLayout() {
+  const on = panelLayout(), desc = $('#w-desc'), stats = $('#w-stats'), rel = $('#related'), chips = $('#rc-chipwrap');
+  if (on) {
+    if (desc.parentElement !== $('#side-desc')) $('#side-desc').appendChild(desc);
+    if (stats.parentElement !== $('#w-titlerow')) $('#w-titlerow').appendChild(stats);   // views and date sit beside the title
+    if (rel.parentElement !== $('#under')) $('#under').append(chips, rel);
+  } else {
+    if (desc.parentElement === $('#side-desc')) $('#w-chapters').after(desc);
+    if (stats.parentElement !== desc) desc.prepend(stats);
+    if (rel.parentElement !== $('#right-col')) $('#right-col').append(chips, rel);
+  }
+  $('#watch').classList.toggle('lay-panel', on);
+  $('#side-rail').hidden = !on;
+  paintRail();
+}
+function paintRail() {
+  const w = $('#watch'), col = $('#right-col');
+  if (!w.classList.contains('lay-panel')) { col.removeAttribute('data-p'); w.classList.remove('panel-shut'); return; }
+  const chat = !$('#chat-box').hidden;   // a live stream has a chat and no comments
+  const has = { desc: true, comments: !chat, chat, video: !$('#rc-panel').hidden };
+  const p = !panelPick ? '' : has[panelPick] ? panelPick : chat ? 'chat' : 'comments';
+  col.dataset.p = p; w.classList.toggle('panel-shut', !p);
+  for (const b of $('#side-rail').children) { b.hidden = !has[b.dataset.p]; b.classList.toggle('on', b.dataset.p === p); b.setAttribute('aria-pressed', String(b.dataset.p === p)); }
+}
+$('#side-rail').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  panelPick = $('#right-col').dataset.p === b.dataset.p ? '' : b.dataset.p; lsSet('x.panel', panelPick);   // the open one again closes the panel
+  if (panelPick === 'video' && !rcOpen) { rcOpen = true; paintRc(); }
+  paintRail();
+};
+for (const id of ['#chat-box', '#rc-panel']) new MutationObserver(paintRail).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+wideWin.addEventListener('change', () => placeComments());
 $('#c-place').onclick = () => save({ commentsPlace: commentsAtSide() ? 'below' : 'side' });
 
 // ---------- comments: viewing ----------

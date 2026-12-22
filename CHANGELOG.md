@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Follows the changes youtube.com has been making.
+
+- A new watch page layout, on by default: the video with the suggested videos in a grid under it, and one panel on the right with a strip of buttons for the description, the comments, the chapters and transcript, and the live chat. Pressing the open one again closes the panel and widens the video. Narrow windows, theater mode and Shorts keep the old arrangement. To go back to it everywhere: Settings, Layout, Watch page layout, Classic. (YouTube is testing this layout and not everyone has it on the web.)
+- Fixed: suggested videos showed no view count. YouTube now sends it without the word "views", which the app relied on.
+- Counts and dates under videos are written the short way youtube.com now writes them: a play mark with "23M", then "12y ago".
+- Channel pages show a verified tick, and subscriber and video counts as an icon with a number.
+- Share and Save under the video are round icon buttons, and the More button's dots run across.
+
 ## 0.18.4
 
 - Fixed: no sound (and a picture that stopped after a few seconds) on a computer whose copy of yt-dlp is old, such as the one from a Linux package manager. YouTube hands such a copy addresses through its android_vr client that serve only the first megabyte of the sound and the first few megabytes of the picture, then refuse everything (HTTP 403). The check added in 0.18.3 asked for the first two bytes of each address, which always pass, so it never saw this. It now asks for the last two bytes, which a cut-short address refuses.

@@ -101,7 +101,7 @@
       </div>
     </div>
     <div id="details">
-      <h1 id="w-title"></h1>
+      <div id="w-titlerow"><h1 id="w-title"></h1></div>
       <div id="w-channel-row">
         <img id="w-avatar" alt="">
         <div id="w-channel-text"><a id="w-ch"></a><span id="w-subs"></span></div>
@@ -109,10 +109,10 @@
         <button id="w-bell" class="pillbtn" title="Notifications for this channel"><i data-ic="bell"></i></button>
         <span class="grow"></span>
         <span id="rate" class="chip"><button id="r-like" title="Like"><i data-ic="up"></i><span id="r-likes"></span></button><button id="r-dislike" title="Dislike"><i data-ic="down"></i><span id="r-dislikes"></span></button></span>
-        <button id="w-share" class="pillbtn" title="Share"><i data-ic="share"></i><span class="lb">Share</span></button>
-        <button id="w-save" class="pillbtn" title="Save"><i data-ic="bookmark"></i><span class="lb">Save</span></button>
+        <button id="w-share" class="pillbtn round" title="Share" aria-label="Share"><i data-ic="share"></i></button>
+        <button id="w-save" class="pillbtn round" title="Save" aria-label="Save"><i data-ic="bookmark"></i></button>
         <button id="w-dl" class="pillbtn" title="Download"><i data-ic="download"></i><span class="lb">Download</span></button>
-        <button id="w-more" class="pillbtn" title="More"><i data-ic="dots"></i></button>
+        <button id="w-more" class="pillbtn round" title="More" aria-label="More"><i data-ic="dotsh"></i></button>
       </div>
       <div id="w-chapters" class="box" hidden></div>
       <div id="w-desc" class="box collapsed">
@@ -141,6 +141,13 @@
         <button id="chat-jump" hidden>New messages</button>
         <p id="chat-note">Read only. <a id="chat-web">Write on youtube.com</a></p>
       </section>
+      <nav id="side-rail" aria-label="Side panel" hidden>
+        <button data-p="desc"><i data-ic="info"></i><span>Description</span></button>
+        <button data-p="comments"><i data-ic="comment"></i><span>Comments</span></button>
+        <button data-p="chat"><i data-ic="live"></i><span>Chat</span></button>
+        <button data-p="video"><i data-ic="list"></i><span>In video</span></button>
+      </nav>
+      <div id="side-desc"></div>
       <div id="side-comments"></div>
       <section id="rc-panel" class="rc-panel" hidden>
         <header><h3>In this video</h3><button id="rc-x" title="Hide this panel" class="rc-x"><i data-ic="x"></i></button></header>
@@ -150,6 +157,7 @@
       <div id="rc-chipwrap"><div id="rc-chips"></div><button id="rc-chip-next" title="More filters" aria-label="More filters" hidden><i data-ic="chevright"></i></button></div>
       <div id="related"></div>
     </aside>
+    <div id="under"></div>
   </section>
 </div>
 <div id="update-bar" hidden></div>

@@ -20,7 +20,7 @@ const SCHEMA = {
     miniSize: 'medium', miniCorner: 'bottom-right', miniOnTop: true, miniOpacity: 100, miniFrameless: true, miniOnMinimize: false, miniMargin: 16,
     skin: 'modern', theme: 'dark', accent: '#ff0000', cBg: '#0f0f0f', cSurface: '#272727', cText: '#f1f1f1', cLink: '#3ea6ff', uiScalePct: 100, fontSize: 14, iconSize: 20, density: 'comfortable', css: '',
     gridSize: 300, thumbHD: true, sidebarDefault: true, sidebarWidth: 240, sidebarAutoHide: 'watch', relatedWidth: 400, toolbarSize: 40, toolLabels: false, showToolbar: false, pbTheater: true, pbCaptions: true, pbSleep: true, pbQuality: true, pbSpeed: false, menuActions: null, nav_home: true, nav_shorts: true, nav_subs: true, nav_playlists: true, nav_history: true, nav_watchlater: true, nav_downloads: true,
-    watchRelated: 'side', theater: false, commentsHidden: false, descExpanded: false, showDislikes: true,
+    watchLayout: 'panel', watchRelated: 'side', theater: false, commentsHidden: false, descExpanded: false, showDislikes: true,
     subsView: 'grouped', subsGroupBy: 'date', subsHideWatched: true, subsSort: 'new', subsLayout: 'list',
     sponsorblock: true, sbc_sponsor: true, sbc_selfpromo: true, sbc_interaction: true, sbc_intro: true, sbc_outro: true, sbc_preview: false, sbc_music_offtopic: false, sbc_filler: false,
     dearrow: true, ryd: true, pauseHistory: false, signinFallback: true, cookiesBrowser: 'none', cookiesFile: '', autocorrect: true, miniConfirmClose: true, devMode: false, devVerbose: false,
@@ -207,6 +207,7 @@ const SCHEMA = {
         { key: 'nav_watchlater', type: 'toggle', label: 'Watch later' }, { key: 'nav_downloads', type: 'toggle', label: 'Downloads' },
       ] },
       { title: 'Watch page', items: [
+        { key: 'watchLayout', type: 'select', label: 'Watch page layout', options: opt(['panel', 'Side panel, as youtube.com now has it'], ['classic', 'Classic: description and comments under the video']), hint: 'The side panel puts the suggested videos under the player. Narrow windows and theater mode use the classic layout.' },
         { key: 'theater', type: 'toggle', label: 'Theater mode (wide player)' },
         { key: 'floatPlayer', type: 'toggle', label: 'Keep the video playing in a corner while I browse', hint: 'Going to the home page, a channel, a playlist or subscriptions keeps the video going in a small player you can close or click to go back to.' },
         { key: 'floatSize', type: 'select', label: 'Floating player size', options: opt(['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']), when: (s) => s.floatPlayer !== false },
@@ -224,7 +225,7 @@ const SCHEMA = {
         { key: 'showToolbar', type: 'toggle', label: 'Also show the button row under the video', hint: 'All actions are in the ⋮ menu on the video. Turn this on to keep them below the video as well.' },
         { key: 'toolbarSize', type: 'range', label: 'Under-video button size', min: 28, max: 64, step: 2, unit: ' px', when: (s) => s.showToolbar },
         { key: 'toolLabels', type: 'toggle', label: 'Show text labels on those buttons', when: (s) => s.showToolbar },
-        { key: 'relatedWidth', type: 'range', label: 'Related videos column width', min: 280, max: 600, step: 10, unit: ' px', when: (s) => s.watchRelated === 'side' },
+        { key: 'relatedWidth', type: 'range', label: 'Related videos column width (the side panel uses it too)', min: 280, max: 600, step: 10, unit: ' px', when: (s) => s.watchRelated === 'side' || s.watchLayout !== 'classic' },
         { key: 'watchRelated', type: 'select', label: 'Related videos', options: opt(['side', 'Beside the video'], ['below', 'Below'], ['hidden', 'Hidden']) },
         { key: 'descExpanded', type: 'toggle', label: 'Show the full description by default' },
         { key: 'commentsHidden', type: 'toggle', label: 'Hide comments' },
@@ -245,8 +246,9 @@ const SCHEMA = {
     ] },
     { id: 'comments', label: 'Comments', groups: [
       { title: 'Where the comments go', items: [
-        { key: 'commentsPlace', type: 'select', label: 'Placement', options: opt(['below', 'Below the video (the original place)'], ['side', 'In the side column, where live chat would be'], ['side-normal', 'In the side column, but below the video in theater mode']), hint: 'You can also flip it with the button on the comments header.' },
-        { key: 'commentsSideHeight', type: 'range', label: 'Side panel height', min: 40, max: 95, step: 5, unit: '% of the window', when: (s) => s.commentsPlace === 'side' || s.commentsPlace === 'side-normal' },
+        { type: 'info', text: 'With the side panel layout the comments are in the panel. To place them yourself, choose the classic layout under Layout, Watch page layout.', when: (s) => s.watchLayout !== 'classic' },
+        { key: 'commentsPlace', when: (s) => s.watchLayout === 'classic', type: 'select', label: 'Placement', options: opt(['below', 'Below the video (the original place)'], ['side', 'In the side column, where live chat would be'], ['side-normal', 'In the side column, but below the video in theater mode']), hint: 'You can also flip it with the button on the comments header.' },
+        { key: 'commentsSideHeight', type: 'range', label: 'Side panel height', min: 40, max: 95, step: 5, unit: '% of the window', when: (s) => s.watchLayout === 'classic' && (s.commentsPlace === 'side' || s.commentsPlace === 'side-normal') },
       ] },
       { title: 'Viewing', items: [
         { key: 'commentsAuto', type: 'toggle', label: 'Load comments automatically', hint: 'Off shows a “Show comments” button instead, which saves data.' },

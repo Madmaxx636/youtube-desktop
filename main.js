@@ -301,7 +301,11 @@ function collectVideos(nodes, out = []) {
       const isDate = (p) => /\bago\b|^(streamed|premiered|scheduled)/i.test(p);
       const isViews = (p) => /\b(views?|watching|waiting)\b/i.test(p);
       const published = parts.find(isDate) || '';
-      const views = parts.find(isViews) || '';
+      // Related videos send the count bare ("277K"), with no word to go by. It sits in the same row as the date, which keeps a
+      // channel whose name is a number from being taken for one.
+      const dateRow = rows.map((r) => (r.metadata_parts || []).map((p) => txt(p.text))).find((r) => r.some(isDate)) || [];
+      const bare = dateRow.find((p) => /^\d+(\.\d+)?[KMB]?$/.test(p));
+      const views = parts.find(isViews) || (bare ? bare + ' views' : '');
       const channel = parts.find((p) => p !== published && p !== views) || '';
       let duration = '';
       try {
@@ -1225,6 +1229,7 @@ const handlers = {
       avatar: (imgUrl(hc?.image?.avatar) || thumb(ch.metadata?.avatar)).replace(/=s\d+-/, '=s176-'),
       banner: imgUrl(hc?.banner?.image || hc?.banner).replace(/=w\d+-/, '=w1707-'),
       description: desc || ch.metadata?.description || '',
+      verified: (hc?.title?.text?.runs || []).some((r) => /CHECK_CIRCLE|AUDIO_BADGE/.test(r.attachment?.element?.type?.imageType?.image?.sources?.[0]?.clientResource?.imageName || '')),
       tabs: [...(ch.tabs || []).filter((t) => ['Home', 'Videos', 'Shorts', 'Live', 'Playlists'].includes(t)), ...(ch.tabs?.some((t) => t === 'Posts' || t === 'Community') ? ['Posts'] : []), 'About'],
     };
   },
