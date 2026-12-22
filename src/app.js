@@ -2919,7 +2919,7 @@ function paintMarks() {
   const cuts = chapters.filter((c) => c.t > 0 && c.t < d).map((c) => (c.t / d) * 100), t = pseek.querySelector('.pt');
   if (cuts.length) { const m = `linear-gradient(to right, #000 0, ${cuts.map((p) => `#000 calc(${p}% - 1.5px), transparent calc(${p}% - 1.5px), transparent calc(${p}% + 1.5px), #000 calc(${p}% + 1.5px)`).join(', ')}, #000 100%)`; t.style.webkitMaskImage = m; t.style.maskImage = m; } else { t.style.webkitMaskImage = ''; t.style.maskImage = ''; }
 }
-const hdTag = () => { const h = video.videoHeight || 0; return h >= 2160 ? '4K' : h >= 1440 ? '2K' : h >= 720 ? 'HD' : ''; };
+const hdTag = () => { const h = Math.min(video.videoWidth || 0, video.videoHeight || 0); return h >= 2160 ? '4K' : h >= 1440 ? '2K' : h >= 720 ? 'HD' : ''; };   // (the shorter side: an upright 1080x1920 is HD, not 2K)
 let autoKey = '';
 function paintAuto() {
   const b = $('#pc-auto'), m = autoMode(), key = m + '|' + settings.pbAutoplay; if (key === autoKey) return; autoKey = key; b.hidden = settings.pbAutoplay === false;
