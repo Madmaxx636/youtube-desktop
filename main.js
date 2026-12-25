@@ -1091,15 +1091,21 @@ const handlers = {
       try { const mine = tileVideos(await tvPages(await authed(), 'FEwhat_to_watch', 2)); if (mine.length >= 8) return mine; } catch {}
     }
     const i = await innertube();
+    // The page hides Shorts unless told otherwise, so they must not count towards filling it, and the searches have to ask
+    // for videos: a plain search (for a channel name especially) is mostly Shorts, which left the page nearly empty.
+    const hide = cfg().hideShorts !== false;
+    const shown = (list) => (hide ? list.filter((v) => !v.isShort) : list);
     const feed = await i.getHomeFeed();
-    let vids = collectVideos(feed.contents?.contents || feed.contents || []);
+    let vids = shown(collectVideos(feed.contents?.contents || feed.contents || []));
     if (vids.length < 8) {
       // Anonymous sessions get an empty home feed, so build one from topic searches.
       const topics = (seeds && seeds.length ? seeds : ['trending today', 'new music', 'gaming', 'technology', 'documentary', 'science']).slice(0, 6);
-      const res = await Promise.allSettled(topics.map((t) => i.search(t)));
-      const lists = res.map((r) => (r.status === 'fulfilled' ? collectVideos(r.value.results || []).slice(0, 8) : []));
+      const res = await Promise.allSettled(topics.map((t) => i.search(t, hide ? { type: 'video' } : {})));
+      // The fewer the topics, the more is taken from each, so one recent channel still fills the page.
+      const each = Math.max(8, Math.ceil(48 / topics.length));
+      const lists = res.map((r) => (r.status === 'fulfilled' ? shown(collectVideos(r.value.results || [])).slice(0, each) : []));
       const mixed = [];
-      for (let n = 0; n < 8; n++) for (const l of lists) if (l[n]) mixed.push(l[n]);
+      for (let n = 0; n < each; n++) for (const l of lists) if (l[n]) mixed.push(l[n]);
       vids = vids.concat(mixed);
     }
     return vids;

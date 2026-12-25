@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-A tidy-up: quicker to start, lighter on memory and disk, and less left lying around.
+A fuller home page when signed out, and a tidy-up: quicker to start, lighter on memory and disk, and less left lying around.
 
+- Fixed: signed out, Home could show only a few videos, or none, once you had watched something. It searched for your recent channels, got mostly Shorts back and then hid them. It now asks for videos, looks further back in your history for different channels, and fills the page even when you have only watched one.
 - A fresh home page arrives about two seconds sooner after starting, and the app takes about 150 MB less memory while it starts up. It now keeps its analysis of YouTube's player script between launches instead of redoing it every time.
 - Fixed: with DeArrow on, memory kept growing as you browsed (about 4 MB for every dozen pages).
 - Fixed: the web cache had no limit and could pass a gigabyte. It is now held to 256 MB, and an existing large one shrinks as you use the app.

@@ -665,15 +665,15 @@ async function goHome(topic) {
     if (!gone()) renderVideos(r.videos, grid, { avatar: true });
   });
   await guarded('home', async () => {
-    // Seed the feed from recently watched channels when we have history.
-    const seeds = [...new Set(lsGet('history', []).slice(0, 6).map((v) => v.channel).filter(Boolean))];
+    // Seed the feed from the channels watched most recently: up to six different ones, however many videos back that goes.
+    const seeds = [...new Set(lsGet('history', []).slice(0, 40).map((v) => v.channel).filter(Boolean))].slice(0, 6);
     // Show what was there last time at once, then swap in the fresh list when it arrives (only if it is different, so the page does not jump).
     const old = lsGet('homeCache', null), oldIds = (old?.videos || []).map((v) => v.id).join();
     if (old?.videos?.length) { renderVideos(old.videos, grid, { avatar: true }); setStatus('Refreshing…'); }
     const fresh = await api.home(seeds);
     if (gone()) return;
     if (fresh.map((v) => v.id).join() !== oldIds) { grid.innerHTML = ''; renderVideos(fresh, grid, { avatar: true }); }
-    lsSet('homeCache', { videos: fresh.slice(0, 40) });
+    lsSet('homeCache', { videos: fresh.slice(0, 48) });
   });
 }
 // Results of searches, playlists and channel headers are remembered for a few minutes, so going back to one is instant.
