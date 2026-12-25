@@ -72,13 +72,21 @@ module.exports = function createTvStream({ authed, electron, cfg, dlog = () => {
   // No Node, no preload, a sandboxed renderer; the page is served from here under youtube.com's name (BotGuard looks at where it runs)
   // and every other request, of any kind, is cancelled.
   const PAGE = 'https://www.youtube.com/__pot';
-  async function makeWindow() {
-    const ses = session.fromPartition('tv-pot-' + crypto.randomBytes(4).toString('hex'));
+  let locked = null;
+  function lockedSession() {
+    if (locked) return locked;
+    const ses = session.fromPartition('tv-pot'); // in memory only
     ses.protocol.handle('https', (req) => (req.url === PAGE
       ? new Response('<!doctype html><html><head><meta charset="utf-8"><title></title></head><body></body></html>', { headers: { 'content-type': 'text/html' } })
       : new Response('', { status: 404 })));
     ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !(d.url === PAGE || d.url.startsWith('devtools:')) }));
     ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
+    return (locked = ses);
+  }
+  async function makeWindow() {
+    // Electron keeps every session until the app closes, so there is one, emptied before each new window.
+    const ses = lockedSession();
+    await ses.clearStorageData();
     const win = new BrowserWindow({ show: false, width: 800, height: 600, webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, webSecurity: true } });
     win.webContents.setUserAgent(BG_UA);
     await win.loadURL(PAGE);
@@ -193,7 +201,7 @@ module.exports = function createTvStream({ authed, electron, cfg, dlog = () => {
       Authorization: `Bearer ${oauth.oauth2_tokens.access_token}`, Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/tv',
     };
     if (page) headers['X-Goog-PageId'] = page;
-    const r = await nfetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', { method: 'POST', headers, body: JSON.stringify(body) });
+    const r = await nfetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(25000) });
     const text = await r.text();
     if (!r.ok) throw new Error(`The TV player request answered ${r.status}`);
     return { json: JSON.parse(text), cpn };
@@ -287,5 +295,5 @@ module.exports = function createTvStream({ authed, electron, cfg, dlog = () => {
   }
 
   const status = () => ({ last: state.last, tokenExpires: state.pot ? state.pot.expires : null });
-  return { resolve, status, _debug: { ensureEvaluator, tvEnv, makePoToken, poToken, playerRequest, pickFormats, TV_UA, solverWindow, makeWindow } };
+  return { resolve, status };
 };

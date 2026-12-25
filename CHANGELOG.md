@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+A tidy-up: quicker to start, lighter on memory and disk, and less left lying around.
+
+- A fresh home page arrives about two seconds sooner after starting, and the app takes about 150 MB less memory while it starts up. It now keeps its analysis of YouTube's player script between launches instead of redoing it every time.
+- Fixed: with DeArrow on, memory kept growing as you browsed (about 4 MB for every dozen pages).
+- Fixed: the web cache had no limit and could pass a gigabyte. It is now held to 256 MB, and an existing large one shrinks as you use the app.
+- Fixed: every captions file loaded stayed in memory until the app was closed.
+- Lists of videos no longer re-read your whole watch history for every card.
+- A yt-dlp lookup, caption download or update check that hangs is now given up on.
+- Downloads still running when you quit are stopped.
+- The app's own package went from 21 MB to 6 MB by leaving out files of its libraries that are never used. The installers are only a few MB smaller, since nearly all their size is Electron.
+- Removed unused code, including two developer commands the page could still call, one of which used your signed-in account.
+
 ## 0.19.0
 
 Follows the changes youtube.com has been making, and lets you keep an older look.

@@ -87,7 +87,8 @@ globalThis.fetch = async (input, init) => {
     if (!(e instanceof TypeError) || !/fetch failed/i.test(e.message) || (init && init.signal && init.signal.aborted) || !app.isReady()) throw e;
     netStats.fallbacks++; netStats.lastCause = fetchCause(e);
     dlog('warn', `network: ${netStats.lastCause}; sent again through Chromium`);
-    try { return await require('electron').net.fetch(again, init); }
+    const video = /\.googlevideo\.com\//.test(String(input?.url || input));   // this app keeps its own copy of video parts
+    try { return await require('electron').net.fetch(again, video ? { ...init, cache: 'no-store' } : init); }
     catch (e2) { dlog('warn', 'network: Chromium could not reach it either: ' + fetchCause(e2)); throw e; }
   }
 };
@@ -112,10 +113,25 @@ const ytjs = () => (ytjsMod ||= import('youtubei.js').then((m) => {
   });
   return m;
 }));
+// youtubei.js has to take YouTube's player script apart before it can ask for videos: seconds of work and a couple of hundred MB of
+// memory. The result is kept between launches, one small file per player version. Only those files are accepted, so that nothing about
+// the session or an account is ever written here (the library would otherwise keep the session too).
+const PLAYER_KEY = /^[0-9a-f]{8}$/;
+let playerStore = null;
+function sessionOptions(UniversalCache) {
+  if (!playerStore) {
+    const dir = path.join(app.getPath('userData'), 'player-cache'), disk = new UniversalCache(true, dir), ok = (k) => PLAYER_KEY.test(k);
+    try { // YouTube changes its player every few days: keep the newest few
+      fs.readdirSync(dir).filter(ok).map((n) => ({ n, t: fs.statSync(path.join(dir, n)).mtimeMs })).sort((a, b) => b.t - a.t).slice(4).forEach(({ n }) => fs.rmSync(path.join(dir, n), { force: true }));
+    } catch {}
+    playerStore = { cache_dir: dir, get: async (k) => (ok(k) ? disk.get(k) : undefined), set: async (k, v) => { if (ok(k)) await disk.set(k, v).catch(() => {}); }, remove: async (k) => { if (ok(k)) await disk.remove(k); } };
+  }
+  return { generate_session_locally: true, enable_session_cache: false, cache: playerStore };
+}
 async function innertube() {
   if (yt) return yt;
-  if (!ytPromise) ytPromise = ytjs().then(async ({ Innertube }) => {
-    for (let n = 0; ; n++) { try { return await Innertube.create({ generate_session_locally: true }); } catch (e) { if (n >= 2) throw e; await new Promise((r) => setTimeout(r, 600 * (n + 1))); } }   // the first request after a start sometimes drops
+  if (!ytPromise) ytPromise = ytjs().then(async ({ Innertube, UniversalCache }) => {
+    for (let n = 0; ; n++) { try { return await Innertube.create(sessionOptions(UniversalCache)); } catch (e) { if (n >= 2) throw e; await new Promise((r) => setTimeout(r, 600 * (n + 1))); } }   // the first request after a start sometimes drops
   }).catch((e) => { ytPromise = null; throw e; });
   yt = await ytPromise;
   return yt;
@@ -126,10 +142,10 @@ async function innertube() {
 // The TV player wants its own timestamp format: the web player's five digits with 001 added. Anything else gets "The page needs to be reloaded" (SmartTube found the same).
 const tvSts = (i) => { const v = String(i.session.player?.signature_timestamp || ''); return +(v.length === 5 ? v + '001' : v) || 0; };
 async function buildAuthSession() {
-  const { Innertube } = await ytjs();
+  const { Innertube, UniversalCache } = await ytjs();
   const st = acc.read(), a = st.accounts.find((x) => x.id === st.active);
   if (!a) throw new Error('Sign in first.');
-  const opts = { generate_session_locally: true };
+  const opts = sessionOptions(UniversalCache);
   if (a.onBehalfOf) opts.on_behalf_of_user = a.onBehalfOf;
   const i = await Innertube.create(opts);
   i.session.on('update-credentials', ({ credentials }) => {
@@ -160,7 +176,6 @@ async function whoami(i) {
 
 // Streams from the signed-in TV client, with its own proof-of-origin token (SmartTube's way): the fallback when yt-dlp is turned away.
 const tvStream = require('./tvstream.js')({ authed: () => authed(), electron: require('electron'), cfg: () => cfg(), dlog: (...a) => dlog(...a), onStale: () => resetSession() });
-if (HIDDEN) { globalThis.__tv = tvStream; globalThis.__authed = () => authed(); }
 
 // ---------- TV-client responses (subscriptions, history, playlists, personalized home) ----------
 const rt = (x) => x?.simpleText ?? (x?.runs || []).map((r) => r.text).join('');
@@ -368,8 +383,8 @@ const jsRuntimeArgs = () => ['--js-runtimes', 'node:' + process.execPath];
 const BOT_RE = /confirm you.?re not a bot|sign in to confirm|Please sign in/i;
 function ytdlp(args) {
   return new Promise((resolve, reject) => {
-    execFile(YTDLP, ['--no-warnings', '--no-update', ...jsRuntimeArgs(), ...cookieArgs(), ...args], { maxBuffer: 64 * 1024 * 1024, env: ytdlpEnv() }, (err, stdout, stderr) => {
-      if (err) reject(new Error(stderr || err.message)); else resolve(stdout);
+    execFile(YTDLP, ['--no-warnings', '--no-update', ...jsRuntimeArgs(), ...cookieArgs(), ...args], { maxBuffer: 64 * 1024 * 1024, env: ytdlpEnv(), timeout: 2 * 60 * 1000 }, (err, stdout, stderr) => {
+      if (err) reject(new Error(err.killed ? 'yt-dlp took too long to answer.' : stderr || err.message)); else resolve(stdout);
     });
   });
 }
@@ -451,7 +466,6 @@ function sizeCap(quality, c, perf = {}) {
   return Number.isFinite(lim) ? (cap ? Math.min(cap, lim) : lim) : cap;
 }
 function streamFormat(quality, c, perf = {}) {
-  if (HIDDEN && process.env.YT_TEST_BADPICK && !(perf.avoid || []).length) return quality === 'audio' ? 'ba' : 'bv*+ba/b';   // test switch: the pick that was made before, highest bitrate whatever the codec
   const abrCap = perf.data ? Math.min(num(c.maxAudioBitrate) || 999, 96) : num(c.maxAudioBitrate);
   const abr = abrCap && abrCap < 999 ? `[abr<=${abrCap}]` : '';
   const ac = acodecFilter(c.audioCodec) || PLAYABLE_AUDIO;   // the codec chosen in Settings, otherwise any the player can play
@@ -593,7 +607,6 @@ function acquireSlot(entry, hi) {
 }
 function releaseSlot(entry) { activeFetches--; if (entry.lo) activeLo--; else activeHi--; pump(); }
 function boostEntry(entry) { const i = fetchQ.lo.indexOf(entry); if (i >= 0) { fetchQ.lo.splice(i, 1); entry.hi = true; fetchQ.hi.push(entry); pump(); } }
-const PIPE_AHEAD = () => (HIDDEN && globalThis.__pipeAhead != null ? globalThis.__pipeAhead : 1); // chunks fetched in parallel with the needed one after a jump (test mode can change it)
 // Cancel a download (started or still waiting). Only for ones nothing is waiting on.
 function abortEntry(e) {
   e.aborted = true; e.ctl?.abort();
@@ -609,9 +622,8 @@ function dropQueued(st) {
   for (let i = fetchQ.lo.length - 1; i >= 0; i--) if (fetchQ.lo[i].st === st) { const e = fetchQ.lo.splice(i, 1)[0]; e.reject(new Error('dropped')); }
 }
 async function fetchChunk(st, ci, entry, hi) {
-  const a = ci * CHUNK, b = Math.min(a + CHUNK - 1, st.size - 1), t0 = Date.now();
+  const a = ci * CHUNK, b = Math.min(a + CHUNK - 1, st.size - 1);
   await acquireSlot(entry, hi);
-  const t1 = Date.now();
   try {
     for (let tries = 0; ; tries++) {
       try {
@@ -622,7 +634,6 @@ async function fetchChunk(st, ci, entry, hi) {
         const parts = hi && b - a > 256 * 1024 ? 2 : 1, mid = a + Math.floor((b - a + 1) / parts);
         const buf = parts === 2 ? Buffer.concat(await Promise.all([get(a, mid - 1), get(mid, b)])) : await get(a, b);
         if (buf.length !== b - a + 1) throw new Error('short read');
-        if (HIDDEN) (globalThis.__chunkLog ||= []).push([st.mime.slice(0, 1), ci, hi ? 'hi' : 'lo', t1 - t0, Date.now() - t1, Date.now()]); // test mode only
         return buf;
       } catch (e) {
         if (e.name === 'AbortError') throw e;
@@ -701,7 +712,8 @@ function removeStream(token) {
 }
 // A stream the player may still come back to (a long pause) keeps its address; only its cached chunks are freed after a while. The address
 // itself goes after 6 hours (YouTube's links expire then anyway), and an old video's stream goes after two minutes.
-function sweepStreams(activeIdleMs = 20 * 60 * 1000) {
+function sweepStreams() {
+  const activeIdleMs = 20 * 60 * 1000;
   for (const [k, s] of streamsMap) {
     const idle = Date.now() - (s.last || s.created);
     if (s.retired) { if (idle > 2 * 60 * 1000) removeStream(k); }
@@ -710,9 +722,6 @@ function sweepStreams(activeIdleMs = 20 * 60 * 1000) {
   }
 }
 setInterval(sweepStreams, 60 * 1000).unref();
-if (HIDDEN) globalThis.__sweep = sweepStreams; // test mode only: lets a test act as if the player had been idle for a long time
-if (HIDDEN) globalThis.__netStats = netStats;
-if (HIDDEN) globalThis.__dropKind = (kind) => { for (const [t, st] of streamsMap) if (st.mime.startsWith(kind)) removeStream(t); }; // test mode only: makes a stream's address stop working, as if it had expired
 async function handleProxy(req, res) {
   // The player runs the sound through Web Audio (stable audio), which needs the stream to be cross-origin readable.
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges' };
@@ -751,7 +760,7 @@ async function handleProxy(req, res) {
             st.lastCi = ci;
           }
           // Right after a jump (or at the very start) the next chunk is needed straight away too, so it downloads in parallel.
-          if ((st.sinceJump ?? 0) < 3) for (let k = 1; k <= PIPE_AHEAD(); k++) if ((ci + k) * CHUNK < size) chunk(st, ci + k, true, true).catch(() => {});
+          if ((st.sinceJump ?? 0) < 3 && (ci + 1) * CHUNK < size) chunk(st, ci + 1, true, true).catch(() => {});
           st.sinceJump = (st.sinceJump ?? 0) + 1;
           // Playback reached the end: get the start ready too, because the next thing is most likely a replay or a rewind.
           if (ci >= nChunks - 2 && st.lastCi != null && st.lastCi >= nChunks - 10 && !st.endWarmed && !st.retired) { st.endWarmed = true; for (let k = 0; k < Math.min(6, nChunks); k++) chunk(st, k, false).catch(() => {}); }
@@ -883,7 +892,6 @@ async function statsPing(i, url, client, params) {
   const oauth = i.session.oauth;
   if (oauth.shouldRefreshToken()) await oauth.refreshAccessToken();
   const r = await fetch(u, { headers: { Authorization: `Bearer ${oauth.oauth2_tokens.access_token}`, 'User-Agent': 'Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version' } });
-  if (HIDDEN) { (globalThis.__pingLog ||= []).push({ url: u.toString().replace(/(\?|&)(sdetail|ei|of|vm)=[^&]{12,}/g, '$1$2=…'), status: r.status, body: (await r.clone().text()).slice(0, 120) }); }
   return r;
 }
 // ---------- resolving a video: details (youtubei) and stream addresses (yt-dlp), each asked once and remembered ----------
@@ -1353,8 +1361,8 @@ const handlers = {
     return publicAccounts();
   },
   async 'auth:begin'() {
-    const { Innertube } = await ytjs();
-    const i = await Innertube.create({ generate_session_locally: true });
+    const { Innertube, UniversalCache } = await ytjs();
+    const i = await Innertube.create(sessionOptions(UniversalCache));   // the code to type appears without the player wait
     const mine = (pendingLogin = Symbol('login'));
     i.session.on('auth-pending', (d) => mine === pendingLogin && pushAuth({ state: 'pending', code: d.user_code, url: d.verification_url }));
     i.session.on('auth-error', (e) => mine === pendingLogin && pushAuth({ state: 'error', error: String(e?.message || e) }));
@@ -1526,7 +1534,7 @@ const handlers = {
       await videoInfo(id);
       const t = (captionUrls.get(id) || []).find((x) => x.lang === lang && x.auto === !!auto);
       if (t) {
-        const r = await fetch(t.url + (t.url.includes('?') ? '&' : '?') + 'fmt=vtt', { headers: { 'User-Agent': PROXY_UA } });
+        const r = await fetch(t.url + (t.url.includes('?') ? '&' : '?') + 'fmt=vtt', { headers: { 'User-Agent': PROXY_UA }, signal: AbortSignal.timeout(15000) });
         const txt = r.ok ? await r.text() : '';
         if (txt.startsWith('WEBVTT')) return txt;
       }
@@ -1553,24 +1561,11 @@ const handlers = {
   'app:openExternal'(url) {
     if (HIDDEN) return; if (/^https:\/\//.test(url)) shell.openExternal(url); },
   'app:mini'(on) { toggleMini(on); },
-  // Diagnostics: how much each active stream has downloaded ahead in the local cache.
   // The next page of suggested videos for a video that is open (the list that came with it is only about twenty).
   async 'yt:related-more'(id) {
     const info = relInfos.get(String(id)); if (!info) return { videos: [], done: true };
     try { await info.getWatchNextContinuation(); } catch { return { videos: [], done: true }; }
     return { videos: collectVideos(info.watch_next_feed || []), done: false };
-  },
-  // Developer check: what the signed-in player answers for a video (read only, nothing is reported to YouTube).
-  async 'dev:playerCheck'(id, o = {}) {
-    checkId(id);
-    const i = await authed();
-    if (o.visitor !== undefined) i.session.context.client.visitorData = o.visitor;
-    const sts = o.sts ?? tvSts(i);
-    const body = { videoId: id, cpn: crypto.randomBytes(12).toString('base64url').slice(0, 16), contentCheckOk: true, racyCheckOk: true, parse: false };
-    if (!o.noCtx) body.playbackContext = { contentPlaybackContext: { html5Preference: 'HTML5_PREF_WANTS', lactMilliseconds: 60000, isInlinePlaybackNoAd: true, signatureTimestamp: sts }, devicePlaybackCapabilities: { supportsVp9Encoding: true, supportXhr: false } };
-    const raw = await i.actions.execute('/player', body);
-    const d = raw.data || raw;
-    return { status: d.playabilityStatus?.status, reason: d.playabilityStatus?.reason || '', streams: !!d.streamingData, tracking: Object.keys(d.playbackTracking || {}), sts: i.session.player?.signature_timestamp || 0 };
   },
   // What the page logs as a warning or error is kept in the same file.
   'dev:pageLog'(level, msg) { const l = level === 'error' ? 'error' : 'warn'; persist(`${stamp(Date.now())} ${l.toUpperCase()} page ${scrub(String(msg))}`); return true; },
@@ -1674,12 +1669,6 @@ const handlers = {
   'dev:log'(since) { return logRing.filter((l) => l.t > (+since || 0)); },
   'dev:logClear'() { logRing.length = 0; return true; },
   'dev:verbose'(on) { devVerbose = !!on; dlog('info', 'verbose logging ' + (devVerbose ? 'on' : 'off')); return true; },
-  'dev:streamStats'() {
-    return [...streamsMap.values()].map((s) => {
-      const done = [...s.chunks.entries()].filter(([, e]) => e.done).length, bps = s.dur ? s.size / s.dur : 0;
-      return { kind: s.mime.split('/')[0], mb: +(s.size / 1048576).toFixed(1), seconds: s.dur, cachedChunks: done, queued: s.chunks.size - done, disk: !!s.disk, cachedSecondsApprox: bps ? Math.round((done * CHUNK) / bps) : null, cachedMB: +((done * CHUNK) / 1048576).toFixed(1) };
-    });
-  },
   'app:quit'() { quitting = true; app.quit(); return true; },
   'app:relaunch'() { app.relaunch(); quitting = true; app.exit(0); return true; },
   'app:openDownloads'() { const d = cfg().downloadDir || app.getPath('downloads'); fs.mkdirSync(d, { recursive: true }); return shell.openPath(d); },
@@ -1787,7 +1776,7 @@ function getUpdater() {
 async function checkUpdate(manual) {
   if (['downloading', 'installing', 'ready'].includes(upd.status)) return upd;
   try {
-    const r = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'youtube-desktop-updater' } });
+    const r = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'youtube-desktop-updater' }, signal: AbortSignal.timeout(30000) });
     if (!r.ok) throw new Error('GitHub answered ' + r.status);
     const rel = await r.json();
     const v = String(rel.tag_name || '').replace(/^v/, '');
@@ -1812,7 +1801,7 @@ async function updateDeb() {
   let got = 0, last = 0;
   for await (const chunk of r.body) { out.write(chunk); hash.update(chunk); got += chunk.length; if (total && Date.now() - last > 300) { last = Date.now(); pushUpd({ status: 'downloading', pct: Math.round((got / total) * 100) }); } }
   await new Promise((res) => out.end(res));
-  const want = String(await (await fetch(sums.browser_download_url, { headers: { 'User-Agent': 'youtube-desktop-updater' } })).text()).split('\n').map((l) => l.trim().split(/\s+/)).find((x) => x[1] === deb.name)?.[0];
+  const want = String(await (await fetch(sums.browser_download_url, { headers: { 'User-Agent': 'youtube-desktop-updater' }, signal: AbortSignal.timeout(30000) })).text()).split('\n').map((l) => l.trim().split(/\s+/)).find((x) => x[1] === deb.name)?.[0];
   if (!want || want !== hash.digest('hex')) { fs.rmSync(file, { force: true }); throw new Error('The downloaded file did not match its published checksum, so it was not installed.'); }
   pushUpd({ status: 'installing' });
   await new Promise((res, rej) => execFile('pkexec', ['apt-get', 'install', '-y', '--allow-downgrades', file], { timeout: 5 * 60 * 1000 }, (err, _o, se) => (err ? rej(new Error(err.code === 126 || err.code === 127 ? 'Installing was cancelled.' : String(se || err.message).slice(0, 200))) : res())));
@@ -2126,11 +2115,13 @@ app.whenReady().then(() => {
 
 // Media-session (MPRIS) on Linux comes from Chromium; keep it enabled.
 app.commandLine.appendSwitch('enable-features', 'MediaSessionService,HardwareMediaKeyHandling');
+// Chromium's own web cache (pictures, mostly) is limited: left to itself it takes a share of the free disk and had passed a gigabyte.
+app.commandLine.appendSwitch('disk-cache-size', String(256 * 1024 * 1024));
 ipcMain.on('mini-cmd', (_e, c) => send(c));
 ipcMain.on('mini-state', (_e, s) => mini?.webContents.send('mini-state', s));
 ipcMain.on('player-state', (_e, s) => { playerPlaying = !!s.playing; mini?.webContents.send('mini-state', s); });
 app.on('before-quit', () => { quitting = true; });
-app.on('will-quit', () => { globalShortcut.unregisterAll(); try { fs.rmSync(CACHE_ROOT, { recursive: true, force: true }); fs.rmdirSync(CACHE_PARENT); } catch {} });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); for (const p of jobs.values()) { p.removeAllListeners('close'); p.kill('SIGTERM'); } try { fs.rmSync(CACHE_ROOT, { recursive: true, force: true }); fs.rmdirSync(CACHE_PARENT); } catch {} });
 // Closing the last window really quits (the "keep running in the tray" option hides the window instead, so it never gets here).
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') { quitting = true; app.quit(); } });
 // Only one copy runs: opening the app again brings the existing window forward instead of starting another.

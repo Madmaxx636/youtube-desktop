@@ -24,10 +24,18 @@ let auth = { active: null, accounts: [], encrypted: false }, remoteSubs = null; 
 const signedIn = () => !!auth.active;
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const lsSet = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+// For looking things up (never for changing them): the parsed value is reused until the stored text changes. Every card asks about the
+// watch progress and the watched list, which grow with use.
+const peeked = new Map();
+function lsPeek(k) {
+  const raw = localStorage.getItem(k); let e = peeked.get(k);
+  if (!e || e.raw !== raw) { e = { raw, v: lsGet(k, {}) }; peeked.set(k, e); }
+  return e.v;
+}
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Watch progress: what this app recorded, YouTube's own resume positions (synced when signed in), or the feed's value.
 let ytProg = lsGet('ytprogress', {});
-const progOf = (v) => Math.max(lsGet('progress', {})[v.id]?.pct || 0, ytProg[v.id] || 0, v.watchedPct || 0) || (settings.dimWatched === false && isWatched(v.id) ? 100 : 0); // watched but not faded: show a full bar instead
+const progOf = (v) => Math.max(lsPeek('progress')[v.id]?.pct || 0, ytProg[v.id] || 0, v.watchedPct || 0) || (settings.dimWatched === false && isWatched(v.id) ? 100 : 0); // watched but not faded: show a full bar instead
 const fmtNum = (n) => (n == null ? '' : Intl.NumberFormat('en', { notation: 'compact' }).format(n));
 // The short forms youtube.com writes under a video: "23M" for "23M views", "12y ago" for "12 years ago".
 const shortViews = (s) => (/^no views$/i.test(s || '') ? s : String(s || '').replace(/\s*views?$/i, ''));
@@ -40,7 +48,7 @@ const cardStats = (v) => {
   const now = [n && `<span class="vw" title="${esc(v.views)}">${live ? '' : ic('tri')}${esc(n)}</span>`, v.published && `<span>${esc(shortAge(v.published))}</span>`].filter(Boolean).join('');
   return byTheme(now, esc([v.views, v.published].filter(Boolean).join(' • ')));
 };
-const isWatched = (id) => !!lsGet('watched', {})[id];
+const isWatched = (id) => !!lsPeek('watched')[id];
 function setWatched(ids, on) {
   const w = lsGet('watched', {});
   for (const id of [].concat(ids)) { if (on) w[id] = 1; else delete w[id]; }
@@ -1935,7 +1943,7 @@ async function openVideo(v, opts = {}) {
     $('#w-subs').textContent = info.subs || '';
     if (info.channelThumb) $('#w-avatar').src = info.channelThumb; else avFill($('#w-avatar'));
     if (info.likes && !$('#r-likes').textContent) $('#r-likes').textContent = fmtNum(info.likes);
-    daBranding(v.id).then((b) => { const r = daPick(b, v.id); if (settings.dearrow && !perf.data && r?.title && current?.id === v.id) { $('#w-title').title = info.title || v.title; $('#w-title').textContent = r.title; } });
+    daFor(v.id).then((r) => { if (settings.dearrow && !perf.data && r?.title && current?.id === v.id) { $('#w-title').title = info.title || v.title; $('#w-title').textContent = r.title; } });
 
     $('#w-stats').textContent = [info.views != null ? fmtNum(info.views) + ' views' : v.views, info.published || info.relative].filter(Boolean).join(' • ');
     $('#w-desc-text').innerHTML = rich(info.description || '');
@@ -2311,7 +2319,6 @@ function renderComposer() {
 async function postComment() {
   const ta = $('#c-input'); const text = (ta?.value || '').trim(); if (!text || !current) return;
   if (!signedIn()) return promptLogin('Sign in to comment.');
-  const me = auth.accounts.find((x) => x.id === auth.active);
   const post = $('#c-post'); post.disabled = true;
   try {
     await api.postComment(current.id, text);
@@ -2357,14 +2364,17 @@ api.onDownload((p) => {
 });
 
 // ---------- DeArrow (community titles + thumbnails; only a 4-character hash prefix of the video ID is sent) ----------
-const daCache = new Map();
 async function sha256hex(t) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
-async function daBranding(id) {
-  try {
-    const p = (await sha256hex(id)).slice(0, 4);
-    if (!daCache.has(p)) daCache.set(p, fetch(`https://sponsor.ajay.app/api/branding/${p}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
-    return (await daCache.get(p))[id] || null;
-  } catch { return null; }
+// The reply for a prefix lists every video that shares it (about 40 KB), so only what is shown for the asked video is kept,
+// and only for the videos met lately. (The whole replies used to be kept for good: tens of megabytes after a few dozen pages.)
+const daCache = new Map();
+function daFor(id) {
+  let p = daCache.get(id);
+  if (!p) {
+    p = sha256hex(id).then((h) => fetch(`https://sponsor.ajay.app/api/branding/${h.slice(0, 4)}`)).then((r) => (r.ok ? r.json() : {})).then((all) => daPick(all[id], id)).catch(() => null);
+    daCache.set(id, p); if (daCache.size > 1000) daCache.delete(daCache.keys().next().value);
+  }
+  return p;
 }
 function daPick(b, id) {
   if (!b) return null;
@@ -2374,7 +2384,7 @@ function daPick(b, id) {
 }
 async function applyDeArrow(root, v) {
   if (!settings.dearrow || perf.data || !v.id) return;
-  const r = daPick(await daBranding(v.id), v.id); if (!r) return;
+  const r = await daFor(v.id); if (!r) return;
   const h = root.querySelector('h3'), img = root.querySelector('img');
   if (r.title && h) { h.title = h.textContent; h.textContent = r.title; }
   if (r.thumb && img) { img.dataset.orig = img.src; img.src = r.thumb; } // falls back to the original if DeArrow's image fails
@@ -2434,12 +2444,14 @@ function cleanVtt(v) {
     .replace(/<\d{1,2}:\d{2}(?::\d{2})?\.\d{3}>/g, '')
     .replace(/<\/?c(\.[\w-]+)?>/g, '');
 }
+let capUrl = '';
 function setCaptionTrack(vtt) {
   video.querySelectorAll('track').forEach((t) => t.remove());
+  if (capUrl) { URL.revokeObjectURL(capUrl); capUrl = ''; } // the browser holds the file until told to let go
   if (!vtt) return;
   const t = document.createElement('track');
   t.kind = 'subtitles'; t.label = 'Captions'; t.default = true;
-  t.src = URL.createObjectURL(new Blob([cleanVtt(vtt)], { type: 'text/vtt' }));
+  t.src = capUrl = URL.createObjectURL(new Blob([cleanVtt(vtt)], { type: 'text/vtt' }));
   t.addEventListener('load', () => { for (const c of t.track.cues || []) { c.snapToLines = true; c.line = 'auto'; c.position = 'auto'; c.size = 100; c.align = 'center'; } });
   video.appendChild(t); t.track.mode = 'showing';
 }
@@ -3105,7 +3117,7 @@ async function loadTranscript() {
 function paintRc() {
   const el = $('#rc-panel'); if (!el) return;
   const hasCh = chapters.length > 0, hasTr = allCapTracks.length > 0;
-  const want = chaptersSide() && settings.sidePanel !== false && (hasCh || hasTr) && current;
+  const want = chaptersSide() && (hasCh || hasTr) && current;
   el.hidden = !want; $('#watch').classList.toggle('rc-on', !!want); if (!want) return;
   if (rcTab === 'chapters' && !hasCh) rcTab = 'transcript';
   if (rcTab === 'transcript' && !hasTr) rcTab = 'chapters';

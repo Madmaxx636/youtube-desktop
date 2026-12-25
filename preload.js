@@ -51,9 +51,7 @@ contextBridge.exposeInMainWorld('api', {
   openDownloads: () => call('app:openDownloads'),
   relaunch: () => call('app:relaunch'),
   quit: () => call('app:quit'),
-  streamStats: () => call('dev:streamStats'),
   relatedMore: feed('yt:related-more'),
-  playerCheck: (id, o) => call('dev:playerCheck', id, o),
   // The built-in spell checker (answers once its dictionary has been downloaded the first time).
   spellSuggest: (w) => { try { return webFrame.isWordMisspelled(w) ? webFrame.getWordSuggestions(w) : null; } catch { return null; } },
   devLog: (since) => call('dev:log', since),
