@@ -18,7 +18,7 @@ Builds are on the Releases page, with SHA-256 checksums in `SHA256SUMS`:
     npm install
     npm start
 
-Requires `yt-dlp` and `ffmpeg`. Keep yt-dlp current: YouTube breaks old builds. The app prefers `~/.local/bin/yt-dlp` over the system one. On Linux, Settings, Video & audio, Update yt-dlp now installs the official build there if the system's copy is the one in use.
+Requires `yt-dlp` and `ffmpeg`. Keep yt-dlp current: YouTube breaks old builds. The app prefers `~/.local/bin/yt-dlp` over the system one. On Linux, Settings, Help and updates, Update the video engine installs the official build there if the system's copy is the one in use.
 
 ## Features
 
@@ -36,12 +36,12 @@ Requires `yt-dlp` and `ffmpeg`. Keep yt-dlp current: YouTube breaks old builds. 
 - Own player control bar with the chapter name and six player themes, an "In this video" panel with chapters (thumbnails, loop, share) and a clickable transcript, filter chips on the suggested videos, open several videos as tabs (middle-click or a 3-finger tap), desktop notifications for new uploads from channels you pick, customizable player buttons, theater mode, comments in the side column or below the video, trackpad swipe for back and forward, page animations, a YouTube theme for each of its big redesigns (Modern with its side panel, 2022 to 2025, Material 2017, Classic 2012), color themes (including custom colors), interface scale, spacing, thumbnail size, sidebar and related-video layout, custom CSS
 
 - Music mode: one click on the note in the top bar turns the window into a YouTube Music style app (Home, Explore, Library with your liked music, playlists, albums and artists, search, album, playlist and artist pages, charts and moods, a player bar, and a player page with Up next, which you can reorder, lyrics and related songs; save to your library, edit playlists and download) until you switch back
-- Check and repair (Settings, Video & audio, Troubleshooting): tests the connection, whether YouTube asks this connection to prove it is not a bot (common on VPNs), the sign-in, yt-dlp and the app version, with a fix for each problem; the app also restarts its connections and session by itself after repeated network failures
+- Check and repair (Settings, Help and updates): tests the connection, whether YouTube asks this connection to prove it is not a bot (common on VPNs), the sign-in, yt-dlp and the app version, with a fix for each problem; the app also restarts its connections and session by itself after repeated network failures
 - Updates: the AppImage, Windows installer and .deb update themselves (the .deb through the system password prompt, after checking the download's SHA-256)
 
-All of it is configurable under Settings (gear icon).
+All of it is configurable under Settings (gear icon), which has a search box.
 
-On Linux with Wayland, apps cannot choose where their windows appear. Set Settings, General, Window system to X11 and restart for the mini player's corner and stay-on-top options to work.
+On Linux with Wayland, apps cannot choose where their windows appear. Set Settings, Mini player, Window system to X11 and restart for the mini player's corner and stay-on-top options to work.
 
 ## Licence
 

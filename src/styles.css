@@ -215,24 +215,35 @@ body.classic .panel{background:#fff}
 #filters label{display:flex;gap:6px;align-items:center;color:var(--fg2)}
 
 /* settings panel */
-.panel.wide{width:min(960px,94vw);height:min(720px,90vh);padding:0;gap:0;overflow:hidden}
-.s-head{display:flex;align-items:center;justify-content:space-between;padding:16px 24px;border-bottom:1px solid var(--line)}
+.panel.wide{width:min(980px,94vw);height:min(760px,92vh);padding:0;gap:0;overflow:hidden}
+.s-head{display:flex;align-items:center;gap:16px;padding:14px 20px 14px 24px;border-bottom:1px solid var(--line)}
+.s-head h2{flex:1}
 .s-head button{background:none;font-size:16px}
+#s-find{width:min(360px,48vw);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:20px;padding:8px 16px;font:inherit}
+#s-find:focus{outline:none;border-color:var(--link)}
 .s-body{display:flex;flex:1;min-height:0}
-#s-tabs{width:190px;flex-shrink:0;padding:10px;border-right:1px solid var(--line);overflow:auto}
-#s-tabs a{display:block;padding:9px 12px;border-radius:8px;cursor:pointer}
-#s-tabs a:hover{background:var(--bg2)}#s-tabs a.on{background:var(--bg2);font-weight:600}
-#s-pane{flex:1;overflow:auto;padding:8px 28px 28px}
-.sg{margin-top:22px}
+#s-tabs{width:220px;flex-shrink:0;padding:6px 10px 12px;border-right:1px solid var(--line);overflow:auto}
+#s-tabs h4{margin:14px 12px 4px;font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--fg2)}
+#s-tabs button{display:block;width:100%;text-align:left;padding:6px 12px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;cursor:pointer}
+#s-tabs button:hover{background:var(--bg2)}#s-tabs button.on{background:var(--bg2);font-weight:600}
+#s-pane{flex:1;overflow:auto;padding:0 28px 28px}
+#s-pane.s-in{animation:s-in .14s ease-out}
+@keyframes s-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.panel h2.s-title{margin:20px 0 0;font-size:20px;font-weight:600}
+.sg{margin-top:20px}
 .sg h3{margin:0 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--fg2)}
+.sg h3.crumb button{all:unset;cursor:pointer;color:var(--link)}
+.sg h3.crumb button:hover{text-decoration:underline}.sg h3.crumb button:focus-visible{outline:2px solid var(--link)}
 .sg .ghint{color:var(--fg2);font-size:12px;margin:0 0 6px}
-.srow{display:flex;align-items:center;gap:16px;padding:9px 0;border-bottom:1px solid var(--line);min-height:44px}
-.srow .lab{flex:1;min-width:0}
-.srow .lab small{display:block;color:var(--fg2);font-size:12px;margin-top:2px}
-.srow select,.srow input[type=text]{min-width:210px;background:var(--bg2);border:0;border-radius:8px;padding:7px 10px}
-.srow input[type=color]{width:46px;height:30px;padding:0;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer}
-.srow input[type=range]{width:210px}
-.srow .rv{width:62px;text-align:right;color:var(--fg2);font-variant-numeric:tabular-nums}
+.s-none{color:var(--fg2);padding:40px 0;text-align:center}
+.srow{display:flex;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid var(--line);min-height:48px}
+.srow .lab{flex:1;min-width:0;line-height:1.35}
+.srow .lab small{display:block;color:var(--fg2);font-size:12px;margin-top:3px;line-height:1.45;overflow-wrap:anywhere}
+.srow>button{flex-shrink:0;min-width:104px}
+.srow select,.srow input[type=text]{width:270px;flex-shrink:0;background:var(--bg2);border:0;border-radius:8px;padding:7px 10px}
+.srow input[type=color]{width:46px;height:30px;padding:0;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer;flex-shrink:0}
+.srow input[type=range]{width:208px;flex-shrink:0;accent-color:var(--accent)}
+.srow .rv{min-width:62px;flex-shrink:0;text-align:right;color:var(--fg2);font-variant-numeric:tabular-nums;white-space:nowrap}
 .srow.col{flex-direction:column;align-items:stretch}
 .srow textarea{width:100%;min-height:110px;background:var(--bg2);border:0;border-radius:8px;padding:8px;font-family:monospace}
 .sw{position:relative;width:40px;height:22px;flex-shrink:0}
@@ -1239,3 +1250,21 @@ body.era-2017 #related .card h3{font-weight:500}
 
 #w-error{margin:12px 0;line-height:1.5}
 #w-error[hidden]{display:none}
+
+@media (max-width:760px){
+  #s-tabs{width:160px}#s-pane{padding:0 14px 20px}.s-head h2{display:none}#s-find{flex:1;width:auto}
+  .srow{flex-wrap:wrap}.srow .lab{flex-basis:40%}
+  .srow select,.srow input[type=text]{width:200px}.srow input[type=range]{width:140px}
+}
+/* thin scrollbars without arrow buttons (the 2012 theme keeps the system's, as that site did) */
+body:not(.classic) *::-webkit-scrollbar{width:10px;height:10px}
+body:not(.classic) *::-webkit-scrollbar-track,body:not(.classic) *::-webkit-scrollbar-corner{background:transparent}
+body:not(.classic) *::-webkit-scrollbar-thumb{background:rgba(128,128,128,.4);border:2px solid transparent;border-radius:10px;background-clip:content-box}
+body:not(.classic) *::-webkit-scrollbar-thumb:hover{background-color:rgba(128,128,128,.7)}
+
+/* what opens over the page eases in instead of appearing (off in power saving and when the system asks for less motion) */
+@keyframes over-in{from{opacity:0}}
+@keyframes panel-in{from{opacity:0;transform:translateY(6px) scale(.985)}}
+#settings:not([hidden]),.overlay:not([hidden]){animation:over-in .12s ease-out}
+#settings:not([hidden])>.panel,.overlay:not([hidden])>.panel,.popover:not([hidden]),#notif-panel:not([hidden]),.p-menu:not([hidden]),#tool-menu:not([hidden]){animation:panel-in .14s ease-out}
+@media (prefers-reduced-motion:reduce){#settings,.overlay,.panel,.popover,#notif-panel,.p-menu,#tool-menu,#s-pane{animation:none!important}}

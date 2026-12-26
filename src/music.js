@@ -344,7 +344,7 @@
         fails++;
         const why = String(e.message || e), line = (why.split('\n').find((l) => /^ERROR/.test(l)) || why.split('\n')[0]).slice(0, 180);
         // a few in a row mean the problem is not this song: stop going through the queue and say what is wrong
-        say('Could not play “' + t.title + '”: ' + line + (fails >= 3 ? ' (Several songs in a row failed. Settings → Video & audio → Check and repair may help.)' : ''), fails >= 3 ? 12000 : 4000);
+        say('Could not play “' + t.title + '”: ' + line + (fails >= 3 ? ' (Several songs in a row failed. Settings → Help and updates → Check and repair may help.)' : ''), fails >= 3 ? 12000 : 4000);
         if (fails < 3) setTimeout(() => { if (my === loadSeq) next(true); }, 1200);
       }
       return;

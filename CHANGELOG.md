@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- Settings has a search box. Type what you are after ("dark mode", "subtitles", "not playing") and the matching settings appear, ready to change.
+- The settings pages are reorganized, and each option has one home:
+  - Trackpad swipes, touch mode, spelling and what the app opens on: General.
+  - Colors, themes and sizes: Appearance. Lists, the sidebar and the Subscriptions page: Home and sidebar.
+  - The area around the video and the buttons on it: Watch page.
+  - Resolution, data saver, power saving and buffering: Quality and data. Sound: Audio.
+  - Both small players (the corner one and the separate window, with the Linux window system option): Mini player.
+  - SponsorBlock, DeArrow and dislike counts: SponsorBlock and extras.
+  - History, blocked channels, backup and reset: Privacy and data.
+  - Check and repair, updating the video engine, the "not a bot" sign-in options, updates and the bug report: Help and updates.
+- Settings have shorter, plainer names with the explanation underneath, and actions have short buttons instead of whole sentences on them.
+- "Show dislike counts" was two separate switches and is now one. If you had turned either off, it stays off.
+- The subtitle language is picked from a list instead of typed as a code.
+- "Subtitle settings…", "Notification settings…", the data saver label and update notices open the page they name.
+- Arrow keys keep working on the sliders in Settings; they used to stop after one step.
+- Menus, dialogs and pictures ease in instead of popping into place, and the scrollbars are slimmer.
+
 ## 0.19.1
 
 A fuller home page when signed out, and a tidy-up: lighter on memory and disk, and less left lying around.

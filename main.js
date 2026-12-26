@@ -368,7 +368,7 @@ function collectPlaylists(nodes, out = []) {
 }
 
 // YouTube sometimes asks for proof that the request is not from a bot ("Sign in to confirm you're not a bot"). yt-dlp can take your
-// browser's YouTube sign-in (cookies) for that; Settings, Video & audio says which browser, or a cookies.txt file.
+// browser's YouTube sign-in (cookies) for that; Settings, Help and updates says which browser, or a cookies.txt file.
 function cookieArgs() {
   const c = store.read(), file = String(c.cookiesFile || '').trim(), b = String(c.cookiesBrowser || 'none');
   if (file && fs.existsSync(file)) return ['--cookies', file];
@@ -1038,13 +1038,13 @@ function resolveVideo(id, quality, perf, safe, fallbacks) {
     if (isBot) {
       // YouTube may still hand out one plain 360p stream; the page says how to get full quality.
       const plain = await plainStream(id); if (plain) return plain;
-      throw new Error('YouTube is asking this computer to prove it is not a bot, and this video has no stream without that. ' + (acc.read().active ? `The lookup through your sign-in did not work either (${tvErr ? String(tvErr.message).slice(0, 140) : 'turned off in Settings'}). ` : 'Signing in (Settings, Accounts) lets the app look videos up through your account. ') + 'In Settings, Video & audio: try "Update yt-dlp now" (Troubleshooting), choose the browser you are signed in to YouTube with (Sign-in cookies), or switch off the VPN.');
+      throw new Error('YouTube is asking this computer to prove it is not a bot, and this video has no stream without that. ' + (acc.read().active ? `The lookup through your sign-in did not work either (${tvErr ? String(tvErr.message).slice(0, 140) : 'turned off in Settings'}). ` : 'Signing in (the account button at the top) lets the app look videos up through your account. ') + 'Under Settings, Help and updates you can update the video engine, or borrow the sign-in from your browser. Switching off a VPN also helps.');
     }
     if (skip.has('ytdlp')) {
       const old = await ytdlpOld();   // the usual reason, and a sure fix: say so, and the page offers it
-      throw new Error('YouTube refused the stream addresses for this video, and no other way of asking worked either. ' + (old ? `The video engine on this computer (yt-dlp ${old}) is out of date, which is the usual reason: YouTube gives old copies only the first part of each video. Settings, Video & audio, Update yt-dlp now fixes it.` : 'This often passes after a few minutes. Settings, Video & audio, Check and repair shows what is wrong.'));
+      throw new Error('YouTube refused the stream addresses for this video, and no other way of asking worked either. ' + (old ? `The video engine on this computer (yt-dlp ${old}) is out of date, which is the usual reason: YouTube gives old copies only the first part of each video. Settings, Help and updates, Update the video engine fixes it.` : 'This often passes after a few minutes. Settings, Help and updates, Check and repair shows what is wrong.'));
     }
-    if (/format is not available/i.test(String(err.message)) && !skip.size) { const old = await ytdlpOld(); if (old) throw new Error(`YouTube would not give this video to the video engine on this computer (yt-dlp ${old}), which is out of date. Settings, Video & audio, Update yt-dlp now fixes it.`); }
+    if (/format is not available/i.test(String(err.message)) && !skip.size) { const old = await ytdlpOld(); if (old) throw new Error(`YouTube would not give this video to the video engine on this computer (yt-dlp ${old}), which is out of date. Settings, Help and updates, Update the video engine fixes it.`); }
     throw err;
   })();
   resolveCache.set(key, { p, at: Date.now() }); capMap(resolveCache, 24);

@@ -74,10 +74,20 @@ const IS_WAYLAND = api.session === 'wayland'; // used by settings-schema.js
 const luminance = (h) => { const [r, g, b] = hex2rgb(h); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
 const rgba = (h, a) => `rgba(${hex2rgb(h).join(',')},${a})`;
 
+// Pictures ease in the first time they arrive instead of popping into place. (They show at once if this does nothing.)
+const shown = new Set();
+document.addEventListener('load', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG' || shown.has(img.src) || document.body.classList.contains('low-power')) return;
+  if (shown.size > 3000) shown.clear();
+  shown.add(img.src); img.animate([{ opacity: 0 }, {}], 180);
+}, true);
+
 async function loadSettings() {
   const stored = await api.getSettings();
   if (stored.quality === 'best') stored.quality = 'auto'; // 'Highest available' is now the automatic choice
   if (stored.autoplayMode === undefined && stored.autoplayNext === false) stored.autoplayMode = 'off'; // older versions had an on/off switch only
+  if (stored.showDislikes === false) { stored.ryd = false; delete stored.showDislikes; api.setSettings({ ryd: false, showDislikes: true }); }   // one switch now, where there were two
   settings = { ...D, ...stored };
   applySettings();
 }
@@ -118,7 +128,7 @@ function applyLayout() {
   w.classList.toggle('rel-hidden', settings.watchRelated === 'hidden');
   $('#comments-box').classList.toggle('collapsed', !!settings.commentsHidden);
   $('#c-toggle').textContent = settings.commentsHidden ? 'Show' : 'Hide';
-  $('#r-dislikes').style.display = settings.showDislikes === false ? 'none' : '';
+  $('#r-dislikes').style.display = settings.ryd === false ? 'none' : '';
   root.setProperty('--fs', (settings.fontSize || 14) + 'px'); root.setProperty('--icon', (settings.iconSize || 20) + 'px');
   root.setProperty('--tool-h', (settings.toolbarSize || 40) + 'px'); root.setProperty('--side-w', (settings.sidebarWidth || 200) + 'px');
   root.setProperty('--related-w', (settings.relatedWidth || 400) + 'px');
@@ -172,7 +182,6 @@ const ACTIONS = {
   },
   resetToolbar: () => save({ toolbar: null, toolbarHidden: false, menuActions: null }),
   async updateYtdlp() { toast('Updating yt-dlp…', 20000); try { toast(await api.updateYtdlp(), 8000); } catch (e) { toast('Update failed: ' + e.message, 8000); } },
-  openAbout() { sTab = 'about'; renderSettings(); },
   checkRepair: () => showRepair(),
   backupSettings() {
     const extra = {}; for (const k of ['x.blocked', 'x.hidden', 'x.channel']) { const v = localStorage.getItem(k); if (v) extra[k] = v; }
@@ -183,6 +192,7 @@ const ACTIONS = {
     try {
       const b = JSON.parse(await file.text()); if (!b || b.app !== 'youtube-desktop' || typeof b.settings !== 'object') throw new Error('not a backup from this app');
       const ok = {}; for (const [k, v] of Object.entries(b.settings)) if (k in D && !['cookiesFile', 'downloadDir'].includes(k) && (D[k] === null || typeof v === typeof D[k])) ok[k] = v;
+      if (b.settings.showDislikes === false) ok.ryd = false;
       for (const k of ['x.blocked', 'x.hidden', 'x.channel']) if (typeof b.extra?.[k] === 'string') { JSON.parse(b.extra[k]); localStorage.setItem(k, b.extra[k]); }
       await save(ok); renderSettings(); toast('Restored');
     } catch (e) { toast('Could not restore: ' + e.message); }
@@ -194,7 +204,7 @@ const ACTIONS = {
   },
   copyDevLog() { const t = $('#dev-log')?.innerText; api.copy(t || ''); toast('Log copied'); },
   async clearDevLog() { devBuf.length = 0; mainLogT = 0; await api.devLogClear(); paintLogView(true); },
-  async devOff() { await save({ devMode: false, devVerbose: false }); sTab = 'about'; renderSettings(); toast('Developer options off'); },
+  async devOff() { await save({ devMode: false, devVerbose: false }); goSettings('help'); toast('Developer options off'); },
   copyMediaLog() {
     // a first line saying what this player can decode, since "no supported streams" depends on the build
     const can = (t) => audio.canPlayType(t) || 'no', ua = (navigator.userAgent.match(/(YouTube Desktop|youtube-desktop)\/[\d.]+|Electron\/[\d.]+/g) || []).join(' ');
@@ -202,8 +212,6 @@ const ACTIONS = {
     api.copy(head + '\n' + (mlogBuf.length ? mlogBuf.join('\n') : 'Nothing has gone wrong with the sound or the stream since the app started.')); toast('Playback log copied');
   },
   async testNotify() { const ok = await api.notify('test', 'YouTube Desktop', 'This is how a notification looks.'); if (!ok) toast('Notifications are switched off.'); },
-  async checkUpdate() { toast('Checking for updates…'); const u = await api.updateCheck(); if (u.status === 'none') toast(`You have the latest version (${u.current}).`); else if (u.status === 'error') toast('Could not check: ' + u.error); },
-  openDownloads: () => api.openDownloads(),
   relaunch: () => api.relaunch(),
   clearHistory() { if (confirm('Clear your local watch history, watched marks and resume positions?')) for (const k of ['history', 'watched', 'progress']) localStorage.removeItem(k); },
   clearSubs() { if (confirm('Remove all locally stored subscriptions?')) for (const k of ['subs', 'subcache']) localStorage.removeItem(k); },
@@ -222,9 +230,16 @@ const ACTIONS = {
   },
 };
 
-// Settings panel, generated from SCHEMA.
+// Settings panel, generated from SCHEMA: headed pages down the side, or everything that matches the search box.
 let sTab = 'general';
-function openSettings() { $('#settings').hidden = false; renderSettings(); }
+function openSettings(tab, group) {
+  const fresh = $('#settings').hidden;
+  $('#settings').hidden = false;
+  if (tab) return goSettings(tab, group);
+  if (fresh) $('#s-find').value = '';
+  renderSettings();
+  if (!document.body.classList.contains('touch')) $('#s-find').focus();
+}
 function settingRow(it) {
   const val = settings[it.key] ?? D[it.key];
   const row = document.createElement(it.type === 'toggle' ? 'label' : 'div');
@@ -233,7 +248,11 @@ function settingRow(it) {
   const bind = (el, ev, get) => el.addEventListener(ev, () => save({ [it.key]: get(el) }));
   switch (it.type) {
     case 'toggle': row.innerHTML = `${lab}<span class="sw"><input type="checkbox" ${val ? 'checked' : ''}><i></i></span>`; bind(row.querySelector('input'), 'change', (e) => e.checked); break;
-    case 'select': row.innerHTML = `${lab}<select>${it.options.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>`; { const el = row.querySelector('select'); el.value = String(val ?? ''); bind(el, 'change', (e) => e.value); } break;
+    case 'select': {
+      const extra = it.keepOther && val && !it.options.some(([v]) => v === String(val)) ? [[val, val]] : [];   // e.g. a language typed in an older version
+      row.innerHTML = `${lab}<select>${[...it.options, ...extra].map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>`;
+      const el = row.querySelector('select'); el.value = String(val ?? ''); bind(el, 'change', (e) => e.value); break;
+    }
     case 'range': {
       row.innerHTML = `${lab}<input type="range" min="${it.min}" max="${it.max}" step="${it.step}" value="${val}"><span class="rv">${val}${esc(it.unit || '')}</span>`;
       const el = row.querySelector('input'), rv = row.querySelector('.rv');
@@ -247,9 +266,16 @@ function settingRow(it) {
     case 'color': row.innerHTML = `${lab}<input type="color" value="${esc(val)}">`; bind(row.querySelector('input'), 'change', (e) => e.value); break;
     case 'text': row.innerHTML = `${lab}<input type="text" value="${esc(val ?? '')}" spellcheck="false">`; bind(row.querySelector('input'), 'change', (e) => e.value.trim()); break;
     case 'textarea': row.innerHTML = `${lab}<textarea spellcheck="false">${esc(val ?? '')}</textarea>`; bind(row.querySelector('textarea'), 'change', (e) => e.value); break;
-    case 'dir': row.innerHTML = `${lab}<span class="hint">${esc(settings.downloadDir || '(system Downloads folder)')}</span><button>Choose…</button>`; row.querySelector('button').onclick = async () => { const d = await api.pickDir(); if (d) save({ downloadDir: d }); }; break;
-    case 'button': row.innerHTML = `<span class="lab"></span><button class="${it.danger ? 'danger' : ''}">${esc(it.label)}</button>`; row.querySelector('button').onclick = () => ACTIONS[it.action](); break;
-    case 'file': row.innerHTML = `${lab}<input type="file" accept="${esc(it.accept || '')}">`; row.querySelector('input').onchange = async (e) => { const f = e.target.files[0]; if (f) await ACTIONS[it.action](f); e.target.value = ''; }; break;
+    case 'dir':
+      row.innerHTML = `<span class="lab">${esc(it.label)}<small>${esc(settings.downloadDir || 'Your system Downloads folder')}</small></span><button class="pick">Choose…</button><button class="open">Open</button>`;
+      row.querySelector('.pick').onclick = async () => { const d = await api.pickDir(); if (d) save({ downloadDir: d }); };
+      row.querySelector('.open').onclick = () => api.openDownloads(); break;
+    case 'button': row.innerHTML = `${lab}<button class="${it.danger ? 'danger' : ''}">${esc(it.button)}</button>`; row.querySelector('button').onclick = () => ACTIONS[it.action](); break;
+    case 'file': {
+      row.innerHTML = `${lab}<button>${esc(it.button)}</button><input type="file" accept="${esc(it.accept || '')}" hidden>`;
+      const f = row.querySelector('input'); row.querySelector('button').onclick = () => f.click();
+      f.onchange = async () => { if (f.files[0]) await ACTIONS[it.action](f.files[0]); f.value = ''; }; break;
+    }
     case 'info': row.className = 'sinfo'; row.textContent = it.text; break;
     case 'about': {
       row.className = 'about-row';
@@ -297,22 +323,68 @@ function startLogView() {
   poll(); lvTimer = setInterval(poll, 1000);
   const el = $('#dev-log'); el.scrollTop = el.scrollHeight;
 }
+// The search box finds a setting by its name, the extra words listed for it, its explanation and its choices.
+// The likeliest matches come first, and where names match, settings that only mention the words are left out.
+function findSettings(q, tabs) {
+  const words = q.split(/\s+/).map((w) => new RegExp('(?:^|[^a-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
+  const has = (...text) => { const all = text.filter(Boolean).join(' '); return words.every((w) => w.test(all)); };
+  const out = [];
+  for (const t of tabs) for (const g of t.groups) {
+    if (g.when && !g.when(settings)) continue;
+    const items = []; let best = 0;
+    for (const it of g.items) {
+      if (!it.label || (it.when && !it.when(settings))) continue;
+      // Worth most when the words are in its name, then in what else it is known by, then in the heading it is under.
+      const named = (has(it.label) ? 3 : 0) + (has(it.keys) ? 2 : 0) + (has(g.title, t.label) ? 2 : 0);
+      const score = named || (has(t.label, g.title, g.hint, it.label, it.hint, it.button, it.keys, ...(it.options || []).map((o) => o[1])) ? 1 : 0);
+      if (score) { items.push({ it, score }); best = Math.max(best, score); }
+    }
+    if (items.length) out.push({ t, g, items, best });
+  }
+  const least = out.some((x) => x.best > 1) ? 2 : 1;
+  return out.filter((x) => x.best >= least).sort((a, b) => b.best - a.best).map((x) => ({ ...x, items: x.items.filter((y) => y.score >= least).map((y) => y.it) }));
+}
+function settingGroup(g, items, from) {
+  const box = document.createElement('div'); box.className = 'sg';
+  box.innerHTML = from
+    ? `<h3 class="crumb"><button title="Show this page">${esc(from.label)}</button> › ${esc(g.title)}</h3>`
+    : `<h3>${esc(g.title)}</h3>${g.hint ? `<p class="ghint">${esc(g.hint)}</p>` : ''}`;
+  if (from) box.querySelector('button').onclick = () => goSettings(from.id, g.title);
+  for (const it of items) if (!it.when || it.when(settings)) box.appendChild(settingRow(it));
+  return box;
+}
+function goSettings(id, group) {
+  sTab = id; $('#s-find').value = ''; renderSettings();
+  const pane = $('#s-pane'), h = group && [...pane.querySelectorAll('.sg h3')].find((x) => x.textContent === group);
+  pane.scrollTop = 0;
+  if (h) pane.scrollTop = h.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12;
+  pane.classList.remove('s-in'); void pane.offsetWidth; pane.classList.add('s-in');
+}
 function renderSettings(keepScroll) {
-  const nav = $('#s-tabs'), pane = $('#s-pane'), top = pane.scrollTop;
+  const nav = $('#s-tabs'), pane = $('#s-pane'), top = pane.scrollTop, q = $('#s-find').value.trim().toLowerCase();
+  const tabs = SCHEMA.tabs.filter((t) => !(t.hidden && t.hidden(settings))), tab = tabs.find((t) => t.id === sTab) || tabs[0];
+  const controls = () => [...pane.querySelectorAll('input,select,textarea,button')], at = keepScroll ? controls().indexOf(document.activeElement) : -1;
   nav.innerHTML = '';
-  for (const t of SCHEMA.tabs) { if (t.hidden && t.hidden(settings)) continue; const a = document.createElement('a'); a.textContent = t.label; a.className = t.id === sTab ? 'on' : ''; a.onclick = () => { sTab = t.id; renderSettings(); pane.scrollTop = 0; }; nav.appendChild(a); }
+  let section = '';
+  for (const t of tabs) {
+    if (t.section !== section) { section = t.section; const h = document.createElement('h4'); h.textContent = section; nav.appendChild(h); }
+    const a = document.createElement('button'); a.textContent = t.label; a.className = !q && t === tab ? 'on' : ''; a.onclick = () => goSettings(t.id); nav.appendChild(a);
+  }
   pane.innerHTML = '';
-  const tab = SCHEMA.tabs.find((t) => t.id === sTab && !(t.hidden && t.hidden(settings))) || SCHEMA.tabs[0];
-  for (const g of tab.groups) {
-    const box = document.createElement('div'); box.className = 'sg';
-    box.innerHTML = `<h3>${esc(g.title)}</h3>${g.hint ? `<p class="ghint">${esc(g.hint)}</p>` : ''}`;
-    for (const it of g.items) if (!it.when || it.when(settings)) box.appendChild(settingRow(it));
-    pane.appendChild(box);
+  if (q) {
+    const hits = findSettings(q, tabs);
+    for (const h of hits) pane.appendChild(settingGroup(h.g, h.items, h.t));
+    if (!hits.length) pane.innerHTML = `<p class="s-none">No setting matches “${esc(q)}”. Try another word.</p>`;
+  } else {
+    pane.innerHTML = `<h2 class="s-title">${esc(tab.label)}</h2>`;
+    for (const g of tab.groups) if (!g.when || g.when(settings)) pane.appendChild(settingGroup(g, g.items));
   }
   updateCuePreview();
   if (keepScroll) pane.scrollTop = top;
+  if (at >= 0) controls()[at]?.focus({ preventScroll: true });
 }
-$('#settings-btn').onclick = openSettings;
+$('#settings-btn').onclick = () => openSettings();
+$('#s-find').oninput = () => { renderSettings(); $('#s-pane').scrollTop = 0; };
 $('#s-close').onclick = () => ($('#settings').hidden = true);
 $('#settings').addEventListener('mousedown', (e) => { if (e.target.id === 'settings') $('#settings').hidden = true; });
 
@@ -514,7 +586,7 @@ function settingsProblems() {
   try {
     for (const tab of SCHEMA.tabs || []) for (const sec of tab.groups || []) for (const it of sec.items || []) {
       if (!it.key || !(it.key in D)) continue; const v = settings[it.key];
-      if (it.type === 'select' && Array.isArray(it.options) && it.options.length && !it.options.some((o) => String(Array.isArray(o) ? o[0] : o) === String(v))) bad.push(it.key);
+      if (it.type === 'select' && !it.keepOther && Array.isArray(it.options) && it.options.length && !it.options.some((o) => String(Array.isArray(o) ? o[0] : o) === String(v))) bad.push(it.key);
       else if (it.type === 'toggle' && typeof v !== 'boolean' && v !== undefined) bad.push(it.key);
       else if (it.type === 'range' && !isFinite(+v)) bad.push(it.key);
     }
@@ -534,7 +606,7 @@ async function showRepair() {
     if (btn) { btn.disabled = true; btn.textContent = 'Working…'; }
     try {
       if (fix.id === 'signin') { close(); return promptLogin('Sign in so YouTube lets this connection look up videos.'); }
-      if (fix.id === 'appUpdate') { close(); sTab = 'about'; $('#settings').hidden = false; renderSettings(); return; }
+      if (fix.id === 'appUpdate') { close(); openSettings('help'); return; }
       if (fix.id === 'resetSettings') { const D2 = {}; for (const k of fix.keys || []) D2[k] = D[k]; await save(D2); toast('Those settings are back to their defaults.'); }
       else toast(await api.repair(fix.id), 6000);
     } catch (e) { toast('Could not fix it: ' + e.message, 7000); }
@@ -1676,7 +1748,7 @@ let audio = newAudio(), audioUrl = '';
 // The sound stream now loaded ({itag, mime, client}), and the sound formats (itags) that could not be played for this video.
 let audioInfo = null, audioAvoid = [], avoidFor = '';
 let audioActive = false, audioGo = false, audioArm = null, loadSeq = 0, lastHardSeek = 0;
-// A short record of anything that went wrong with the sound or the stream (Settings, Video & audio, "Copy the playback log").
+// A short record of anything that went wrong with the sound or the stream (Settings, Help and updates, "Playback log").
 const mlogBuf = [];
 function mlog(...a) { const m = a.join(' '); dlog(/fail|error|dead|stuck|lost|reconnect|restart|stall|drop|cannot|could not|gave up|replac/i.test(m) ? 'warn' : 'info', 'playback:', ...a); mlogBuf.push(new Date().toTimeString().slice(0, 8) + ' ' + a.join(' ')); if (mlogBuf.length > 120) mlogBuf.shift(); }
 // The stream itself dropped (an address that expired, the cache entry gone, a network error): look the video up again and carry on from the
@@ -1737,7 +1809,7 @@ let soundTold = '';
 function soundGaveUp() {
   if (!current || soundTold === current.id || (isFinite(video.duration) && video.currentTime >= video.duration - 5)) return;
   soundTold = current.id; mlog('sound gave up for good');
-  toast('The sound for this video could not be loaded, so it plays without it. Settings → Video & audio → Check and repair may fix that.', 12000);
+  toast('The sound for this video could not be loaded, so it plays without it. Settings → Help and updates → Check and repair may fix that.', 12000);
 }
 function syncAudio(hard) {
   if (!audioActive) return;
@@ -1815,7 +1887,7 @@ async function loadStream(id, quality, startAt, safe) {
   if (s.info) { const d = (x) => (x ? `${x.itag || '?'} ${x.mime || ''} ${x.client || ''}`.trim() : 'none'); mlog('stream: picture', d(s.info.video), '· sound', d(s.info.audio), '· via', s.via || 'ytdlp', audioAvoid.length ? '· avoiding ' + audioAvoid.join(',') : ''); }
   if (s.via === 'signin' && !sessionStorage.getItem('signinNote')) { sessionStorage.setItem('signinNote', '1'); toast('YouTube turned this computer\'s lookup away, so this video was looked up through your sign-in.', 7000); }
   if (/^plain:/.test(s.via || '') && current?.id === id) toast('YouTube refused the full-quality stream for this video, so it plays at 360p. Opening it again in a few minutes may bring the full quality back.', 9000);
-  else if (s.limited && current?.id === id) toast('YouTube asked for a sign-in, so this plays at 360p. For full quality choose your browser under Settings, Video & audio, Sign-in cookies.', 9000);
+  else if (s.limited && current?.id === id) toast('YouTube asked for a sign-in, so this plays at 360p. For full quality, choose your browser under Settings, Help and updates.', 9000);
   if (my !== loadSeq || !current || current.id !== id) return; // another video was opened while this one was being looked up
   resetMedia();
   // Streams through the local cache are readable by Web Audio; direct ones are not (and the attribute would stop them loading).
@@ -2693,7 +2765,7 @@ function pmRows() {
     ...(chapters.length ? { chapters: { title: 'Chapters', value: () => chapters[chapAt(video.currentTime || 0)]?.title || '', opts: () => chapters.map((c, i) => [String(i), c.title + '   ' + fmtDur(c.t)]), cur: () => String(chapAt(video.currentTime || 0)), pick: (v) => { video.currentTime = chapters[+v].t; video.play().catch(() => {}); } } } : {}),
     quality: { title: 'Quality', value: () => optLabel(RES, settings.quality || 'auto'), opts: () => RES, cur: () => settings.quality || 'auto', pick: (v) => TOOLS.quality.change(v) },
     speed: { title: 'Speed', value: () => speed + 'x', opts: () => TOOLS.speed.select, cur: () => String(speed), pick: (v) => setSpeed(parseFloat(v)) },
-    captions: { title: 'Subtitles', value: () => (capLang ? optLabel(TOOLS.captions.select(), capLang) : capTracks.length ? 'Off' : 'None'), opts: () => TOOLS.captions.select(), cur: () => capLang, pick: (v) => chooseCaption(v), footer: ['Subtitle settings…', () => { sTab = 'subtitles'; openSettings(); }] },
+    captions: { title: 'Subtitles', value: () => (capLang ? optLabel(TOOLS.captions.select(), capLang) : capTracks.length ? 'Off' : 'None'), opts: () => TOOLS.captions.select(), cur: () => capLang, pick: (v) => chooseCaption(v), footer: ['Subtitle settings…', () => openSettings('subtitles')] },
     sleep: { title: 'Sleep timer', value: sleepLabel, opts: () => SLEEP_OPTS, cur: () => (sleepEnding ? 'end' : sleepEnd ? '' : '0'), pick: (v) => setSleep(v) },
     buffer: { title: 'Buffer', value: () => (settings.bufferProxy === false ? 'Browser default' : optLabel(BUFFER_OPTS, settings.bufferSeconds || 180)), opts: () => BUFFER_OPTS, cur: () => String(settings.bufferSeconds || 180), pick: (v) => save({ bufferSeconds: +v, bufferProxy: true }) },
   };
@@ -3285,7 +3357,7 @@ wMenu($('#w-bell'), () => {
   const id = current.channelId, on = !!bells()[id], name = current.channel || 'this channel';
   if (!id) return menuOf([['This channel cannot be followed', () => {}]]);
   const set = (v) => () => { const b = bells(); if (v) b[id] = 1; else delete b[id]; lsSet('bells', b); if (v && !isSub(id)) setSub({ id, name: current.channel, avatar: current.channelThumb || '' }, true).then(updateChannelRow); paintBell(); toast(v ? `You will be notified about new videos from ${name}` : 'Notifications off for ' + name); if (v && settings.notifyOn === false) toast('Notifications are switched off in Settings, Notifications'); };
-  return menuOf([[(on ? '✓ ' : '') + 'Notify me about new videos', set(true)], [(!on ? '✓ ' : '') + 'None', set(false)], '-', ['Notification settings…', () => { openSettings(); setTimeout(() => [...document.querySelectorAll('#s-tabs a')].find((a) => a.textContent === 'Notifications')?.click(), 60); }]]);
+  return menuOf([[(on ? '✓ ' : '') + 'Notify me about new videos', set(true)], [(!on ? '✓ ' : '') + 'None', set(false)], '-', ['Notification settings…', () => openSettings('notifications')]]);
 });
 
 // ---------- desktop notifications ----------
@@ -3323,11 +3395,11 @@ function applyPerf() {
   perf.power = power; perf.data = data;
   document.body.classList.toggle('low-power', power); document.body.classList.toggle('data-saver', data);
   const chip = $('#perf-chip'), label = [data && 'Data saver', power && 'Power saving'].filter(Boolean).join(' + ');
-  chip.hidden = !label; chip.textContent = label; chip.title = 'Click to change (Settings, Performance)';
+  chip.hidden = !label; chip.textContent = label; chip.title = 'Click to change (Settings, Quality and data)';
   if (changed) { toast(label ? `${label} is on. It applies fully from the next video.` : 'Normal mode'); applyStableAudio(); if (!perf.data) paintRelated(); scheduleNotifPoll(); }
   perf.ready = true;
 }
-$('#perf-chip').onclick = () => { openSettings(); setTimeout(() => [...document.querySelectorAll('#s-tabs a')].find((a) => a.textContent === 'Performance')?.click(), 60); };
+$('#perf-chip').onclick = () => openSettings('video', 'Saving data and battery');
 (async () => { try { perf.battery = await navigator.getBattery(); for (const ev of ['chargingchange', 'levelchange']) perf.battery.addEventListener(ev, applyPerf); applyPerf(); } catch {} })();
 
 // ---------- full titles on hover ----------
@@ -3583,13 +3655,13 @@ function paintNotifPanel() {
     <div class="np-list">${l.length ? l.map((n) => `<div class="np-row${n.read ? '' : ' unread'}" data-id="${esc(n.id)}">${n.thumb ? `<img loading="lazy" decoding="async" src="${esc(n.thumb)}">` : `<span class="np-ico">${ic(n.kind === 'download' ? 'download' : n.kind === 'update' ? 'up' : n.kind === 'upload' ? 'play' : 'bell')}</span>`}<div class="np-tx"><div class="np-t">${esc(n.title || '')}</div><div class="np-b">${esc(n.body || '')}</div><div class="np-a">${agoText(n.t)}</div></div>${n.read ? '' : '<i class="np-dot"></i>'}</div>`).join('') : '<div class="np-empty">Nothing yet. Turn on the bell under a video to hear about a channel\'s new uploads.</div>'}</div>`;
   el.querySelector('[data-a=read]').onclick = () => { const x = notifList(); x.forEach((n) => (n.read = true)); lsSet('notifs', x); paintBellBadge(); paintNotifPanel(); };
   el.querySelector('[data-a=clear]').onclick = () => { lsSet('notifs', []); paintBellBadge(); paintNotifPanel(); };
-  el.querySelector('[data-a=settings]').onclick = () => { closeNotifPanel(); openSettings(); setTimeout(() => [...document.querySelectorAll('#s-tabs a')].find((a) => a.textContent === 'Notifications')?.click(), 60); };
+  el.querySelector('[data-a=settings]').onclick = () => { closeNotifPanel(); openSettings('notifications'); };
   el.querySelectorAll('.np-row').forEach((row) => (row.onclick = () => {
     const x = notifList(), n = x.find((i) => i.id === row.dataset.id); if (!n) return;
     n.read = true; lsSet('notifs', x); paintBellBadge(); closeNotifPanel();
     if (n.vid) { const v = (lsGet('subcache', { videos: [] }).videos || []).find((i) => i.id === n.vid) || { id: n.vid, title: n.body || '', channel: n.title, thumb: n.thumb || '' }; openVideo(v); }
     else if (n.kind === 'download') document.querySelector('#side [data-nav=downloads]')?.click();
-    else if (n.kind === 'update') { openSettings(); setTimeout(() => [...document.querySelectorAll('#s-tabs a')].find((a) => a.textContent === 'General')?.click(), 60); }
+    else if (n.kind === 'update') { openSettings('help'); }
   }));
 }
 function openNotifPanel() { paintNotifPanel(); $('#notif-panel').hidden = false; }
@@ -3622,7 +3694,11 @@ document.addEventListener('keydown', (e) => {
   if (window.musicMode && window.musicMode.active()) return;   // music mode has its own keys; the video player's must not act on the hidden player
   const modal = $('#dmodal') || $('#hmodal');
   if (modal) { if (e.key === 'Escape' || e.key === '?') modal.remove(); return; }
-  if (!$('#settings').hidden) { if (e.key === 'Escape') $('#settings').hidden = true; return; }
+  if (!$('#settings').hidden) {
+    if (e.key === 'Escape') { e.preventDefault(); if ($('#s-find').value) { $('#s-find').value = ''; renderSettings(); } else $('#settings').hidden = true; }   // first out of the search, then out of Settings
+    else if ((e.ctrlKey || e.metaKey) && e.key === 'f') { e.preventDefault(); $('#s-find').select(); $('#s-find').focus(); }
+    return;
+  }
   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); navGo(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (e.target.matches?.('input,textarea,select')) return;
   if (e.key === '/') { e.preventDefault(); $('#search').focus(); return; }
