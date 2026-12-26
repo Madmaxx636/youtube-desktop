@@ -19,6 +19,29 @@
 - Arrow keys keep working on the sliders in Settings; they used to stop after one step.
 - Menus, dialogs and pictures ease in instead of popping into place, and the scrollbars are slimmer.
 
+Touch screens and tablets:
+
+- The app knows whether a convertible is in tablet mode or laptop mode (KDE and Windows; on other Linux desktops it goes by whether a keyboard and pointer are attached). Settings, General shows which it sees, and "Touch layout" can be set to follow it.
+- On the video: double-tap a side to skip 10 seconds, and keep tapping to add more; double-tap the middle for full screen; hold for 2× speed; slide sideways to seek. In full screen, slide up or down on the right for volume and on the left for brightness, pinch to fill the screen, and swipe down to leave. Each can be switched off.
+- Pull down to refresh Home and Subscriptions.
+- Drag the corner player to any corner, or flick it off the side to close it.
+- Held upright, the watch page is one column, with Up next and Comments as two tabs under the video.
+- Bigger targets in touch layout, and controls that no longer get cut off in a narrow window.
+
+Music:
+
+- Lyrics light up line by line as the song plays. Choose a line to jump to it.
+- Up next has the Popular, Discover, Deep cuts and mood buttons, an Autoplay switch and Save queue.
+- Download a song, album or playlist and play it without a connection, from Library, Downloads.
+- Library has filters, sorting, and a history of what you played.
+- The search box suggests as you type and remembers your searches.
+- Sleep timer, playback speed, "Watch the video", and "Remove from queue".
+- The queue and your place in it are still there next time.
+- New playlists can be private, unlisted or public.
+- Swipe the player bar or the artwork to change songs; swipe up on the bar to open the queue.
+- More keys: arrows seek, M mutes, S shuffles, R repeats, / searches.
+- Fixed: skipping to a new list while the last one was still loading could mix songs from the old one into it, and a song that failed to load left the previous one playing under its name.
+
 ## 0.19.1
 
 A fuller home page when signed out, and a tidy-up: lighter on memory and disk, and less left lying around.

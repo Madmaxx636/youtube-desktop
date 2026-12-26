@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, globalShortcut, shell, nativeImage, dialog, Notification, clipboard, safeStorage, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, globalShortcut, shell, nativeImage, dialog, Notification, clipboard, safeStorage, screen, protocol } = require('electron');
+protocol.registerSchemesAsPrivileged([{ scheme: 'offline', privileges: { standard: true, secure: true, stream: true } }]);
 const os = require('os');
 const http = require('http');
 const crypto = require('crypto');
@@ -1946,10 +1947,88 @@ handlers['mu:related'] = async (videoId) => {
   const r = await (await innertube()).music.getRelated(videoId);
   return { sections: mSections(r.contents || r) };
 };
+// Words that follow the song come from YouTube Music's phone answer (the web one has only the plain words).
+async function timedLyrics(i, videoId) {
+  const n = await i.actions.execute('/next', { videoId, client: 'YTMUSIC' });
+  const tabs = n.data?.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs || [];
+  const page = tabs.map((x) => x.tabRenderer?.endpoint?.browseEndpoint?.browseId).find((id) => /^MPLY/.test(id || ''));
+  if (!page) return null;
+  const req = { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://music.youtube.com' }, signal: AbortSignal.timeout(8000),
+    body: JSON.stringify({ context: { client: { clientName: 'ANDROID_MUSIC', clientVersion: '7.21.50', hl: 'en' } }, browseId: page }) };
+  const url = 'https://music.youtube.com/youtubei/v1/browse?prettyPrint=false';
+  let r; try { r = await fetch(url, req); } catch { r = await require('electron').net.fetch(url, req); }
+  const d = (await r.json()).contents?.elementRenderer?.newElement?.type?.componentType?.model?.timedLyricsModel?.lyricsData;
+  const lines = (d?.timedLyricsData || []).map((x) => ({ t: +x.cueRange?.startTimeMilliseconds / 1000, text: String(x.lyricLine || '') })).filter((x) => isFinite(x.t));
+  return lines.length ? { lines, text: lines.map((x) => x.text).join('\n'), source: d.sourceMessage || '' } : null;
+}
 handlers['mu:lyrics'] = async (videoId) => {
   checkId(videoId);
-  try { const l = await (await innertube()).music.getLyrics(videoId); return { text: mText(l?.description) || '', source: mText(l?.footer) || '' }; } catch { return { text: '', source: '' }; }
+  const i = await innertube();
+  try { const timed = await timedLyrics(i, videoId); if (timed) return timed; } catch (e) { dlog('debug', 'music: no timed lyrics: ' + String(e && e.message || e).slice(0, 80)); }
+  try { const l = await i.music.getLyrics(videoId); return { text: mText(l?.description) || '', source: mText(l?.footer) || '' }; } catch { return { text: '', source: '' }; }
 };
+// The buttons over "Up next" (Popular, Discover, Deep cuts, a mood…) and the queue each one gives.
+handlers['mu:tuners'] = async (videoId) => {
+  checkId(videoId);
+  const r = await (await innertube()).actions.execute('/next', { videoId, playlistId: 'RDAMVM' + videoId, client: 'YTMUSIC' });
+  const chips = r.data?.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.musicQueueRenderer?.subHeaderChipCloud?.chipCloudRenderer?.chips || [];
+  return chips.map((c) => {
+    const x = c.chipCloudChipRenderer || {}, n = x.navigationEndpoint || {}, w = n.queueUpdateCommand?.fetchContentsCommand?.watchEndpoint || n.watchEndpoint;
+    return { title: (x.text?.runs || []).map((u) => u.text).join(''), playlistId: w?.playlistId || '', params: w?.params || '' };
+  }).filter((c) => c.title && c.playlistId && c.title !== 'All');
+};
+handlers['mu:tune'] = async (videoId, playlistId, params) => {
+  checkId(videoId);
+  if (!/^[\w-]{2,120}$/.test(String(playlistId)) || !/^[\w%=-]{0,400}$/.test(String(params || ''))) throw new Error('Bad queue address.');
+  const r = await (await innertube()).actions.execute('/next', { videoId, playlistId, params: params || undefined, client: 'YTMUSIC', parse: true });
+  return { items: mQueue(r.contents_memo?.get('PlaylistPanelVideo')) };
+};
+
+// ---------- songs kept in the app, to play without a connection ----------
+const offDir = () => path.join(app.getPath('userData'), 'offline');
+const offIndex = () => path.join(offDir(), 'songs.json');
+const offRead = () => { try { return JSON.parse(fs.readFileSync(offIndex(), 'utf8')); } catch { return []; } };
+const offWrite = (list) => { fs.mkdirSync(offDir(), { recursive: true }); fs.writeFileSync(offIndex(), JSON.stringify(list)); };
+const offFile = (id) => ['m4a', 'webm'].map((e) => path.join(offDir(), `${id}.${e}`)).find((f) => fs.existsSync(f));
+handlers['mu:offline'] = () => offRead().map((x) => ({ ...x, file: offFile(x.id) })).filter((x) => x.file).map(({ file, ...x }) => ({ ...x, bytes: fs.statSync(file).size }));
+handlers['mu:offlineRemove'] = (id) => {
+  checkId(id); const f = offFile(id); if (f) fs.rmSync(f, { force: true });
+  offWrite(offRead().filter((x) => x.id !== id)); return true;
+};
+handlers['mu:keep'] = async (song) => {
+  const id = song?.id; checkId(id); fs.mkdirSync(offDir(), { recursive: true });
+  if (!offFile(id)) await saveSong(id);
+  const t = (v) => String(v || '').slice(0, 300);
+  offWrite([{ id, kind: 'song', title: t(song.title), sub: t(song.sub), artist: t(song.artist), artistId: t(song.artistId), thumb: t(song.thumb), duration: t(song.duration), at: Date.now() }, ...offRead().filter((x) => x.id !== id)]);
+  return true;
+};
+// Saved from the same lookup and the same downloader the player uses, so it works wherever playing does.
+async function saveSong(id) {
+  const want = { data: false, power: false, avoid: ['325', '328', '338', '380'] };   // not the surround tracks a computer cannot play
+  let r = await resolveVideo(id, 'audio', want, false, true);
+  if (r.via === 'ytdlp' && await vetting(r)) r = await resolveVideo(id, 'audio', { ...want, skip: ['ytdlp'] }, false, true);
+  const local = await proxied(r.lines[0], true, false, r.ua), token = proxyToken(local), st = token && streamsMap.get(token);
+  const part = path.join(offDir(), id + '.part');
+  try {
+    const res = await fetch(local);
+    if (!res.ok || !res.body) throw new Error(`The song could not be saved (HTTP ${res.status}).`);
+    await require('stream/promises').pipeline(require('stream').Readable.fromWeb(res.body), fs.createWriteStream(part));
+    if (st && fs.statSync(part).size !== st.size) throw new Error('The song was not saved completely. Try again.');
+    fs.renameSync(part, path.join(offDir(), `${id}.${/webm/.test(st?.mime || res.headers.get('content-type') || '') ? 'webm' : 'm4a'}`));
+  } finally { fs.rmSync(part, { force: true }); if (token) removeStream(token); }
+}
+// offline://song/<id>: the kept file, in the pieces a player asks for when it seeks.
+function serveOffline(req) {
+  const id = new URL(req.url).pathname.slice(1), f = /^[\w-]{11}$/.test(id) ? offFile(id) : null;
+  if (!f) return new Response(null, { status: 404 });
+  const size = fs.statSync(f).size, m = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') || '');
+  let from = 0, to = size - 1;
+  if (m) { if (m[1]) { from = +m[1]; if (m[2]) to = Math.min(to, +m[2]); } else if (m[2]) from = Math.max(0, size - +m[2]); }
+  if (from > to) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+  const type = path.extname(f) === '.webm' ? 'audio/webm' : 'audio/mp4';
+  return new Response(require('stream').Readable.toWeb(fs.createReadStream(f, { start: from, end: to })), { status: m ? 206 : 200,
+    headers: { 'Content-Type': type, 'Content-Length': String(to - from + 1), 'Accept-Ranges': 'bytes', ...(m ? { 'Content-Range': `bytes ${from}-${to}/${size}` } : {}) } });
+}
 
 
 // Your real music library. The sign-in (TV client) can read it: "FEmusic_library_landing" lists Liked Music, playlists, albums and artists.
@@ -2109,6 +2188,7 @@ app.whenReady().then(() => {
   if (lockLost) return;
   // Nothing in the app needs camera, microphone, location and so on: refuse every permission except full screen.
   require('electron').session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'fullscreen'));
+  protocol.handle('offline', serveOffline);
   scheduleUpdateChecks();
   sweepOldCaches();
   innertube().catch(() => {}); // set the web session up in the background so the first page does not wait for it
@@ -2126,11 +2206,18 @@ app.whenReady().then(() => {
 app.commandLine.appendSwitch('enable-features', 'MediaSessionService,HardwareMediaKeyHandling');
 // Chromium's own web cache (pictures, mostly) is limited: left to itself it takes a share of the free disk and had passed a gigabyte.
 app.commandLine.appendSwitch('disk-cache-size', String(256 * 1024 * 1024));
+// Tablet or laptop: watched from the first time the page asks, and the page is told when it changes.
+let tabletWatch = null;
+ipcMain.handle('tablet:state', (_e, hasTouch) => {
+  // on Windows it means asking again every few seconds, which is only worth it where there is a touch screen
+  if (!tabletWatch && (process.platform !== 'win32' || hasTouch)) tabletWatch = require('./tablet.js')((s) => { if (win && !win.isDestroyed()) win.webContents.send('tablet', s); });
+  return tabletWatch ? tabletWatch.state() : { mode: 'unknown', source: '' };
+});
 ipcMain.on('mini-cmd', (_e, c) => send(c));
 ipcMain.on('mini-state', (_e, s) => mini?.webContents.send('mini-state', s));
 ipcMain.on('player-state', (_e, s) => { playerPlaying = !!s.playing; mini?.webContents.send('mini-state', s); });
 app.on('before-quit', () => { quitting = true; });
-app.on('will-quit', () => { globalShortcut.unregisterAll(); for (const p of jobs.values()) { p.removeAllListeners('close'); p.kill('SIGTERM'); } try { fs.rmSync(CACHE_ROOT, { recursive: true, force: true }); fs.rmdirSync(CACHE_PARENT); } catch {} });
+app.on('will-quit', () => { tabletWatch?.stop(); globalShortcut.unregisterAll(); for (const p of jobs.values()) { p.removeAllListeners('close'); p.kill('SIGTERM'); } try { fs.rmSync(CACHE_ROOT, { recursive: true, force: true }); fs.rmdirSync(CACHE_PARENT); } catch {} });
 // Closing the last window really quits (the "keep running in the tray" option hides the window instead, so it never gets here).
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') { quitting = true; app.quit(); } });
 // Only one copy runs: opening the app again brings the existing window forward instead of starting another.

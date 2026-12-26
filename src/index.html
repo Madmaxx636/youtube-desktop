@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https: data:; media-src https: blob: data: http://127.0.0.1:*; connect-src https:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https: data:; media-src https: blob: data: http://127.0.0.1:* offline:; connect-src https:; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <title>YouTube Desktop</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="music.css">
@@ -136,6 +136,7 @@
       </section>
     </div>
     <aside id="right-col">
+      <div id="stack-tabs"><button data-s="next">Up next</button><button data-s="comments">Comments</button></div>
       <section id="chat-box" hidden>
         <header><h3>Live chat</h3><select id="chat-mode" title="Which messages to show"><option value="TOP_CHAT">Top chat</option><option value="LIVE_CHAT">All messages</option></select><button id="chat-hide" class="link">Hide</button></header>
         <div id="chat-list" role="log"></div>
@@ -182,5 +183,6 @@
 <script src="settings-schema.js"></script>
 <script src="app.js"></script>
 <script src="music.js"></script>
+<script src="touch.js"></script>
 </body>
 </html>

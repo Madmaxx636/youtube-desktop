@@ -681,6 +681,24 @@ body.no-toolbar #toolbar-wrap{display:none}
 #watch.cm-side.rel-below #related{display:flex;flex-direction:column;grid-template-columns:none}
 #watch.cm-side.rel-below #related .card{display:flex}
 #watch.cm-side.rel-below #related .card .th{width:calc(var(--related-w,400px)*.5);border-radius:8px}
+/* one column for narrow and upright windows: picture, details, then what is next or the comments */
+#stack-tabs{display:none}
+#watch.lay-stack{grid-template-columns:minmax(0,1fr);grid-template-areas:"player" "details" "related";grid-template-rows:auto auto auto}
+#watch.lay-stack #stack-tabs{display:flex;gap:8px;border-bottom:1px solid var(--line);padding-bottom:10px}
+#watch.lay-stack #stack-tabs button{flex:1;min-height:42px;border-radius:21px;font-weight:600}
+#watch.lay-stack #stack-tabs button.on{background:var(--fg);color:var(--bg)}
+#watch.lay-stack #right-col{display:flex}
+#watch.lay-stack #right-col[data-s=next] #side-comments,#watch.lay-stack #right-col[data-s=next] #chat-box,#watch.lay-stack #right-col[data-s=comments] :is(#rc-chipwrap,#related){display:none}
+#watch.lay-stack #c-place{display:none}
+#watch.lay-stack #side-comments #comments-box{max-height:none;overflow:visible}
+#watch.lay-stack #side-comments #comments-box header{position:static}
+#watch.lay-stack #related{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+#watch.lay-stack #related .up-top,#watch.rel-below:not(.cm-side) #related .up-top{grid-column:1/-1}
+#watch.lay-stack #related .card{display:block}
+#watch.lay-stack #related .card .th{width:auto;border-radius:12px}
+#watch.lay-stack.rel-hidden #stack-tabs,#watch.lay-stack.rel-hidden #related,#watch.lay-stack.rel-hidden #rc-chipwrap{display:none}
+#watch.lay-stack.rel-hidden #side-comments{display:block!important}
+#watch.lay-stack.theater #player-box{height:min(70vh,56.25vw)}
 #side-comments #comments-box{margin-bottom:0;max-height:calc(var(--c-side-h,75) * 1vh);overflow:auto}
 #side-comments #comments-box header{position:sticky;top:-12px;z-index:3;background:var(--bg2);padding:10px 0 8px;margin-top:-12px}
 #side-comments .c-find input{width:90px}
@@ -943,6 +961,32 @@ body.touch .rchip{padding:11px 16px}
 body.touch .rc-row{padding:10px 12px}
 body.touch .tr-row{padding:10px 14px;font-size:15px}
 body.touch .lrow .hist-rm{display:flex}
+/* the small things a finger kept missing */
+body.touch #nav-back,body.touch #nav-fwd,body.touch #music-btn,body.touch #c-place,body.touch #c-toggle,body.touch #rc-x{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+body.touch #c-find,body.touch #hs-q,body.touch #s-find{min-height:40px}
+body.touch input[type=range]{min-height:34px}
+body.touch #settings .srow{min-height:52px}
+/* a narrow player (an upright screen, the side panel open): the shortcut buttons are in the ⋮ menu anyway, so they make way */
+.prow>.pc,.prow .p-gear,.prow .pvol,#pc-time{flex-shrink:0}
+#p-quick{min-width:0;overflow:hidden}
+#player-box.p-narrow #p-quick,#player-box.p-narrow #pc-chap{display:none}
+#player-box.p-tiny #pc-auto,#player-box.p-tiny #pc-time,#player-box.p-tiny .pvol{display:none}
+#player-box.p-narrow .prow{gap:0}
+/* what a gesture on the picture is doing */
+#p-hud{position:absolute;left:50%;top:12%;transform:translateX(-50%);z-index:8;display:flex;flex-direction:column;align-items:center;padding:8px 18px;border-radius:12px;background:rgba(0,0,0,.7);color:#fff;pointer-events:none;white-space:nowrap}
+#p-hud[hidden]{display:none}
+#p-hud b{font-size:20px;font-variant-numeric:tabular-nums}
+#p-hud span{font-size:13px;opacity:.85}
+/* sideways slides on the picture are ours, up and down still scrolls the page (it must be on the box: a video alone is not heeded) */
+#player-box,#video{touch-action:pan-y}
+#player-box:fullscreen,#player-box:fullscreen #video{touch-action:none}
+#watch.away #player-box,#watch.away #player-box #video,#watch.away #mini-ui{touch-action:none}
+/* pull down to refresh */
+#main{overscroll-behavior-y:contain}
+#pull{position:fixed;left:50%;top:20px;z-index:30;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--bg2);color:var(--fg2);box-shadow:0 2px 12px rgba(0,0,0,.4);pointer-events:none}
+#pull[hidden]{display:none}
+#pull.ready{color:var(--fg)}
+#pull.spin svg{animation:ytd-spin .8s linear infinite}
 /* a finger is in use: what the mouse gets by hovering is shown, and thin things are easier to catch */
 body.finger #p-bigplay{display:flex}
 body.finger .dots,body.finger .qa,body.finger .lrow .qa{opacity:1}
@@ -967,7 +1011,7 @@ span.tool[draggable]{touch-action:none}
 
 /* ---------- floating player ---------- */
 /* While you browse, the watch page is hidden but the video lives on in a corner: #watch becomes an empty, invisible, fixed box and only the player inside it is shown. */
-#watch[hidden].away{display:block!important;position:fixed;left:0;top:0;width:0;height:0;min-width:0;overflow:visible;visibility:hidden;pointer-events:none;padding:0;margin:0;border:0;gap:0;animation:none!important;transform:none!important}
+#watch[hidden].away{z-index:40;display:block!important;position:fixed;left:0;top:0;width:0;height:0;min-width:0;overflow:visible;visibility:hidden;pointer-events:none;padding:0;margin:0;border:0;gap:0;animation:none!important;transform:none!important}
 #watch.away #player-area{margin:0!important;padding:0}
 #watch.away #player-box{visibility:visible;pointer-events:auto;position:fixed;right:var(--mini-gap,16px);bottom:var(--mini-gap,16px);left:auto;top:auto;width:var(--mini-w,380px);height:auto!important;aspect-ratio:16/9!important;border-radius:12px!important;margin:0!important;z-index:40;box-shadow:0 10px 36px rgba(0,0,0,.55);overflow:hidden;cursor:pointer}
 body.mini-bl #watch.away #player-box{left:var(--mini-gap,16px);right:auto}

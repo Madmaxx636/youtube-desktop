@@ -204,3 +204,48 @@ body.finger #music :is(.mu-row,.mu-card) img{-webkit-user-drag:none}
 #music .mu-grip{display:none}
 body.finger #music .mu-grip,body.touch #music .mu-grip{display:grid;place-items:center;align-self:stretch;width:40px;flex:none;touch-action:none;color:var(--mdim);font-size:22px}
 #music .mu-vol.open input{width:90px;opacity:1}
+/* touch layout: full-size targets, and a seek line that can be caught */
+body.touch #music .mu-dots,body.touch #music .mu-arrow,body.touch #music .mu-ib,body.touch #music .mu-ctl button,body.touch #music .mu-mid > button,body.touch #music .mu-end button{width:44px;height:44px}
+body.touch #mu-q{min-height:44px}
+body.touch #mu-prog{top:-17px;height:34px}
+body.touch #mu-prog input{height:34px}
+body.touch #mu-prog input::-webkit-slider-runnable-track{height:4px}
+body.touch #mu-prog input::-webkit-slider-thumb{width:18px;height:18px;margin-top:-7px;opacity:1}
+
+/* past searches and suggestions under the search box */
+.mu-search{position:relative}
+#mu-suggest{position:absolute;top:100%;left:-1px;right:-1px;max-height:min(60vh,520px);overflow-y:auto;padding:6px 0;background:#212121;border:1px solid rgba(255,255,255,.2);border-radius:0 0 8px 8px;box-shadow:0 12px 24px rgba(0,0,0,.6);color:var(--mfg);z-index:6}
+#mu-suggest[hidden]{display:none}
+.mu-sg{display:flex;align-items:center;gap:14px;padding:0 16px;min-height:40px;cursor:pointer;font-size:15px}
+.mu-sg:hover,.mu-sg.on{background:rgba(255,255,255,.1)}
+.mu-sg svg{width:20px;height:20px;color:#909090}
+.mu-sg span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#music #mu-suggest .mu-sg button{width:32px;height:32px;border-radius:50%;color:#909090;font-size:20px}
+
+/* library: filters and sorting, history days */
+.mu-libtop{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 0 6px}
+.mu-libtop .mu-chips{padding:0;max-width:100%}
+.mu-day{font-size:20px;margin:22px 0 6px}
+.mu-bulk{margin:14px 0}
+
+/* a small mark on songs that play without a connection */
+.mu-row.have .mu-tx b::after{content:"⤓";margin-left:8px;color:#3ea6ff;font-weight:700}
+
+/* up next: autoplay, saving the queue, and the buttons that change what comes next */
+.mu-qhead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 6px 0}
+.mu-auto{display:flex;align-items:center;gap:14px;cursor:pointer}
+.mu-auto b{display:block;font-weight:600}.mu-auto small{display:block;color:var(--mdim);font-size:12px}
+.mu-tuners{padding:12px 6px 8px;gap:8px}.mu-tuners:empty{padding:4px 0}
+
+/* lyrics that follow the song */
+.mu-lines{display:flex;flex-direction:column;align-items:stretch;padding:8px 0 40px}
+#music .mu-lines button{font:600 22px/1.35 Roboto,system-ui,sans-serif;text-align:left;padding:10px 8px;border-radius:8px;color:rgba(255,255,255,.45);transition:color .2s}
+#music .mu-lines button:hover{background:rgba(255,255,255,.08)}
+#music .mu-lines button.past{color:rgba(255,255,255,.3)}
+#music .mu-lines button.on{color:#fff}
+
+/* swiping the artwork or the bar changes songs, so the page must not take the gesture */
+.mu-stage,#mu-player .mu-bar{touch-action:none}
+body.touch #music .mu-lines button{padding:14px 8px}
+body.touch .mu-sg{min-height:48px}
+body.touch #music #mu-suggest .mu-sg button{width:44px;height:44px}

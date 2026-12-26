@@ -15,7 +15,7 @@ const SCHEMA = {
   defaults: {
     volumeBoost: '0', rememberPerChannel: true, startPage: 'home', logoGoes: 'home', sidePanel: true, relatedChips: true, relatedCount: '60', tabsBar: true, classicMode: 'auto', notifyOn: true, notifyWhen: 'background', notifySound: true, notifyUploadsOn: true, notifyUploadMode: 'bell', notifyInterval: 30, notifySleep: true, notifyQueue: true, notifyUpdate: true, notifyPlaying: false, autoUpdateCheck: true, playerTheme: 'modern', playerAccentOn: false, playerAccent: '#ff3b3b', pbSide: 'right', pbAutoplay: true, seekPreview: true, stableAudio: 'levels', stableBoost: true, stableCompress: 'strong', dimWatched: true, pageAnim: 'slide', swipeNav: true, swipeDistance: 150, swipeInvert: false, hideShorts: true, chatHidden: false, closeToTray: false, windowSystem: 'auto',
     commentsPlace: 'below', commentsSideHeight: 75, commentsAuto: true, commentsSortDefault: 'TOP_COMMENTS', commentsSize: 100, commentsDensity: 'comfortable', commentsLines: '5', commentsAvatars: true, commentsLikes: true, commentsBadges: true, commentsActions: true, commentsBlock: '', commentsHideLinks: false, composerStyle: 'expand', composerSubmit: 'ctrl', composerDrafts: true, composerCounter: true, afterPost: 'newest',
-    autoplayMode: 'endless', dataSaver: false, powerSaver: false, powerAuto: 'off', dataSaverRes: '480', powerRes: '720', touchMode: 'auto', watchedAt: '50', syncHistory: true, endScreen: true, endGrid: '3x1', autoplayDelay: '8', rememberVolume: true, searchView: 'list', resume: true, rememberSpeed: true, defaultSpeed: '1', defaultVolume: 100, sleepFade: '0', sleepAction: 'pause',
+    autoplayMode: 'endless', dataSaver: false, powerSaver: false, powerAuto: 'off', dataSaverRes: '480', powerRes: '720', touchMode: 'auto', holdSpeed: true, videoSwipes: true, pullRefresh: true, watchedAt: '50', syncHistory: true, endScreen: true, endGrid: '3x1', autoplayDelay: '8', rememberVolume: true, searchView: 'list', resume: true, rememberSpeed: true, defaultSpeed: '1', defaultVolume: 100, sleepFade: '0', sleepAction: 'pause',
     quality: '1080', maxBitrate: true, audioLang: 'original', fps: '0', codec: 'auto', maxVideoBitrate: '0', audioCodec: 'auto', maxAudioBitrate: '0', bufferProxy: true, bufferSeconds: '180', bufferMaxMB: '1024', prefetchNext: true, bellOn: true, floatPlayer: true, floatSize: 'medium', floatCorner: 'br',
     dlContainer: 'mp4', dlMaxHeight: '1080', dlCodec: 'auto', dlFps: '0', dlAudioFormat: 'mp3', dlAudioQuality: '0',
     dlEmbedMeta: true, dlEmbedThumb: true, dlEmbedSubs: false, dlSubLangs: 'en.*,en', dlSponsorRemove: false,
@@ -40,11 +40,17 @@ const SCHEMA = {
       { title: 'Typing', items: [
         { key: 'autocorrect', type: 'toggle', label: 'Correct spelling as I type', hint: 'In comments, replies and the search box. A word is corrected when you press space; Ctrl+Z undoes it. Misspelled words are underlined, with suggestions on right-click.', keys: 'autocorrect spell check dictionary' },
       ] },
-      { title: 'Trackpad and touch screen', items: [
+      { title: 'Tablet and touch screen', items: [
+        { key: 'touchMode', type: 'select', label: 'Touch layout', options: opt(['auto', 'Automatic'], ['tablet', 'Only in tablet mode'], ['on', 'Always on'], ['off', 'Always off']), hint: 'Bigger buttons and spacing for fingers. Automatic uses it in tablet mode, and while you are using the touch screen.', keys: 'touch mode tablet laptop fingers big buttons surface 2-in-1' },
+        { type: 'status', label: 'Tablet or laptop', keys: 'touch mode tablet laptop detect' },
+        { key: 'holdSpeed', type: 'toggle', label: 'Hold a video to play it at double speed', hint: 'It goes back to your speed when you let go.', keys: 'long press 2x fast forward gesture touch' },
+        { key: 'videoSwipes', type: 'toggle', label: 'Swipe on the video', hint: 'Sideways to move through it. In full screen: up or down on the right for volume, on the left for brightness, down the middle to leave, and two fingers apart to fill the screen.', keys: 'gesture scrub seek volume brightness pinch zoom touch' },
+        { key: 'pullRefresh', type: 'toggle', label: 'Pull down to refresh', hint: 'At the top of Home, Subscriptions and other lists.', keys: 'reload gesture touch' },
+      ] },
+      { title: 'Trackpad', items: [
         { key: 'swipeNav', type: 'toggle', label: 'Swipe with two fingers to go back and forward', hint: 'Swipe right to go back and left to go forward, like in a browser.', keys: 'gesture navigation' },
         { key: 'swipeDistance', type: 'range', label: 'How far to swipe', min: 60, max: 400, step: 10, unit: ' px', when: (s) => s.swipeNav, keys: 'swipe sensitivity' },
         { key: 'swipeInvert', type: 'toggle', label: 'Reverse the swipe direction', when: (s) => s.swipeNav },
-        { key: 'touchMode', type: 'select', label: 'Touch mode', options: opt(['auto', 'Automatic'], ['on', 'Always on'], ['off', 'Always off']), hint: 'Automatic turns it on while you use the touch screen. Bigger buttons and spacing for fingers. Gestures work either way: press and hold for a menu, tap the video for its controls, double-tap one side to jump 10 seconds, swipe up or down through Shorts, swipe in from the screen edge to go back or forward.', keys: 'tablet finger surface gestures' },
       ] },
     ] },
     { id: 'appearance', section: 'App', label: 'Appearance', groups: [

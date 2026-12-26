@@ -266,6 +266,7 @@ function settingRow(it) {
     case 'color': row.innerHTML = `${lab}<input type="color" value="${esc(val)}">`; bind(row.querySelector('input'), 'change', (e) => e.value); break;
     case 'text': row.innerHTML = `${lab}<input type="text" value="${esc(val ?? '')}" spellcheck="false">`; bind(row.querySelector('input'), 'change', (e) => e.value.trim()); break;
     case 'textarea': row.innerHTML = `${lab}<textarea spellcheck="false">${esc(val ?? '')}</textarea>`; bind(row.querySelector('textarea'), 'change', (e) => e.value); break;
+    case 'status': row.innerHTML = `<span class="lab">${esc(it.label)}<small>${esc(tabletStatus())}</small></span>`; break;
     case 'dir':
       row.innerHTML = `<span class="lab">${esc(it.label)}<small>${esc(settings.downloadDir || 'Your system Downloads folder')}</small></span><button class="pick">Choose…</button><button class="open">Open</button>`;
       row.querySelector('.pick').onclick = async () => { const d = await api.pickDir(); if (d) save({ downloadDir: d }); };
@@ -2162,11 +2163,11 @@ $('#chat-web').onclick = () => lchat && api.openExternal('https://www.youtube.co
 // ---------- comments: where they live ----------
 // 'below' = under the description (the original place). 'side' = in the right column above the related videos, where live chat
 // sits on YouTube. 'side-normal' = the same, but they drop back below the video while theater mode is on.
-const commentsAtSide = () => panelLayout() || settings.commentsPlace === 'side' || (settings.commentsPlace === 'side-normal' && !settings.theater);
+const commentsAtSide = () => !stacked() && (panelLayout() || settings.commentsPlace === 'side' || (settings.commentsPlace === 'side-normal' && !settings.theater));
 function placeComments() {
-  const side = inShorts() || commentsAtSide(), box = $('#comments-box'), target = side ? $('#side-comments') : $('#details');
+  const side = inShorts() || stacked() || commentsAtSide(), box = $('#comments-box'), target = side ? $('#side-comments') : $('#details');
   if (box.parentElement !== target) target.appendChild(box);
-  $('#watch').classList.toggle('cm-side', side);
+  $('#watch').classList.toggle('cm-side', side && !stacked());
   $('#c-place').innerHTML = ic(side ? 'panelbottom' : 'panelright');
   $('#c-place').title = side ? 'Move the comments below the video' : 'Move the comments to the side';
   document.documentElement.style.setProperty('--c-side-h', settings.commentsSideHeight || 75);
@@ -2176,8 +2177,10 @@ function placeComments() {
 // The player on the left with the suggested videos as a grid under it; on the right one panel, switched by a narrow strip of
 // buttons, holding the description, the comments, the chapters and transcript, or the live chat. It needs a wide window;
 // theater mode and Shorts keep the older arrangement.
-const wideWin = matchMedia('(min-width: 1100px)');
-const panelLayout = () => (settings.skin || 'modern') === 'modern' && !settings.theater && wideWin.matches && !inShorts();
+// A narrow or upright window (a tablet held up) has no room for two columns: everything goes in one, the picture full width.
+const oneColumn = matchMedia('(max-width: 1099px), (orientation: portrait)');
+const stacked = () => oneColumn.matches && !inShorts();
+const panelLayout = () => (settings.skin || 'modern') === 'modern' && !settings.theater && !oneColumn.matches && !inShorts();
 let panelPick = lsGet('x.panel', 'comments');   // which part of the panel is wanted; '' = closed
 function placeLayout() {
   const on = panelLayout(), desc = $('#w-desc'), rel = $('#related'), chips = $('#rc-chipwrap');
@@ -2189,11 +2192,13 @@ function placeLayout() {
     if (rel.parentElement !== $('#right-col')) $('#right-col').append(chips, rel);
   }
   $('#watch').classList.toggle('lay-panel', on);
+  $('#watch').classList.toggle('lay-stack', stacked());
   $('#side-rail').hidden = !on;
   paintRail();
 }
 function paintRail() {
   const w = $('#watch'), col = $('#right-col');
+  $('#stack-tabs [data-s=comments]').textContent = $('#chat-box').hidden ? 'Comments' : 'Live chat';
   if (!w.classList.contains('lay-panel')) { col.removeAttribute('data-p'); w.classList.remove('panel-shut'); return; }
   const chat = !$('#chat-box').hidden;   // a live stream has a chat and no comments
   const has = { desc: true, comments: !chat, chat, video: !$('#rc-panel').hidden };
@@ -2208,7 +2213,13 @@ $('#side-rail').onclick = (e) => {
   paintRail();
 };
 for (const id of ['#chat-box', '#rc-panel']) new MutationObserver(paintRail).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
-wideWin.addEventListener('change', () => placeComments());
+oneColumn.addEventListener('change', () => placeComments());
+function stackPick(what) {
+  $('#right-col').dataset.s = what;
+  for (const b of $('#stack-tabs').children) { const on = b.dataset.s === what; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+}
+$('#stack-tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) stackPick(b.dataset.s); };
+stackPick('next');
 new MutationObserver(() => ($('#w-when').textContent = $('#w-stats').textContent)).observe($('#w-stats'), { childList: true, characterData: true, subtree: true });
 $('#c-place').onclick = () => save({ commentsPlace: commentsAtSide() ? 'below' : 'side' });
 
@@ -3432,11 +3443,26 @@ document.addEventListener('scroll', hideFullTip, true); document.addEventListene
 // screen has the mouse and fingers in use side by side, so gestures go by what is really touching, whatever the setting says.
 const touchOn = () => document.body.classList.contains('touch');
 function fingerOn() { return document.body.classList.contains('finger'); } // the last thing used on the app was a finger
+// Whether the computer is in tablet mode or laptop mode, as the system says (see tablet.js).
+let tablet = { mode: 'unknown', source: '' };
+const tabletOn = () => tablet.mode === 'tablet' && (!tablet.needsTouch || navigator.maxTouchPoints > 0);
+function setTablet(s) {
+  if (!s || (s.mode === tablet.mode && s.source === tablet.source)) return;
+  tablet = s; applyTouch();
+  if (!$('#settings').hidden) renderSettings(true); // it says which mode this is
+}
+function tabletStatus() {
+  if (tablet.mode === 'unknown') return 'This computer does not say which mode it is in.';
+  const by = { kde: 'KDE', windows: 'Windows', devices: 'the keyboard and touchpad attached' }[tablet.source];
+  return `In ${tabletOn() ? 'tablet' : 'laptop'} mode right now, going by ${by}.`;
+}
+api.onTablet(setTablet); api.tabletState(navigator.maxTouchPoints > 0).then(setTablet);
 function applyTouch() {
   const m = settings.touchMode || 'auto';
-  // 'auto' is big while the touch screen is in use (always, where there is no mouse) and goes back when the mouse is used
-  const on = m === 'on' || (m === 'auto' && (fingerOn() || matchMedia('(pointer: coarse) and (hover: none)').matches));
+  // 'auto' is big in tablet mode, and in laptop mode while the touch screen is in use; it goes back when the mouse is used
+  const on = m === 'on' || (m === 'tablet' && tabletOn()) || (m === 'auto' && (tabletOn() || fingerOn() || matchMedia('(pointer: coarse) and (hover: none)').matches));
   document.body.classList.toggle('touch', on);
+  document.body.classList.toggle('tablet', on && tabletOn());
   $('#p-bigplay').innerHTML = ic(video.paused ? 'play' : 'pause');
   if (on) hideFullTip();
 }
@@ -3460,7 +3486,7 @@ const dropHold = () => { clearTimeout(hold?.timer); hold = null; };
 window.addEventListener('pointerdown', (e) => {
   dropHold(); held = false;
   const at = e.target;
-  if (e.pointerType !== 'touch' || !e.isPrimary || at.closest?.('input, textarea, select, [contenteditable], #pseek, #side-resizer, .mu-grip, #finger-menu')) return;
+  if (e.pointerType !== 'touch' || !e.isPrimary || at.closest?.('input, textarea, select, [contenteditable], #pseek, #side-resizer, .mu-grip, #finger-menu') || (at === video && settings.holdSpeed !== false)) return;
   hold = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
     hold = null;
     // only a hold that opened something swallows the tap that would follow, so a slow press on a button still presses it
@@ -3497,22 +3523,8 @@ function askMenu(items) {
   });
 }
 
-// The picture: tap to show or hide the controls, double-tap a side to jump 10 seconds, double-tap the middle for full screen.
-let lastTap = { t: 0, x: 0 }, tapTimer = 0, tapFrom = null;
+// (Taps and the other gestures on the picture are in touch.js.)
 const flashSkip = (side, secs) => { const el = $('#p-skip'); el.className = side; el.innerHTML = `${ic(side === 'l' ? 'rewind' : 'forward')}<span>${secs} s</span>`; el.hidden = false; clearTimeout(el._t); el._t = setTimeout(() => (el.hidden = true), 600); };
-function touchSeek(dx) { const side = dx < 0.4 ? 'l' : dx > 0.6 ? 'r' : null; if (!side) return false; const secs = 10; video.currentTime = Math.max(0, Math.min(vdur() || 1e9, video.currentTime + (side === 'l' ? -secs : secs))); flashSkip(side, secs); return true; }
-video.addEventListener('pointerdown', (e) => { tapFrom = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null; });
-video.addEventListener('pointerup', (e) => {
-  const from = tapFrom; tapFrom = null;
-  if (!from || held || Math.hypot(e.clientX - from.x, e.clientY - from.y) > 14) return; // a hold or a swipe is not a tap
-  if (inShorts()) return void (video.paused ? video.play().catch(() => {}) : video.pause());
-  const r = video.getBoundingClientRect(), dx = (e.clientX - r.left) / r.width, now = Date.now();
-  clearTimeout(tapTimer);
-  if (now - lastTap.t < 320 && Math.abs(e.clientX - lastTap.x) < 80) { lastTap = { t: 0, x: 0 }; if (!touchSeek(dx)) toggleFs(); return; }
-  lastTap = { t: now, x: e.clientX };
-  const show = pbox.classList.contains('ctl-hide'); // decided by what was on screen when it was tapped
-  tapTimer = setTimeout(() => { if (show) showBar(); else if (!video.paused) pbox.classList.add('ctl-hide'); }, 320);
-});
 // the click and double-click the browser makes out of taps must not also pause or go full screen
 for (const ev of ['click', 'dblclick']) video.addEventListener(ev, (e) => { if (fingerOn()) e.stopImmediatePropagation(); }, true);
 $('#p-bigplay').onclick = () => (video.paused ? video.play().catch(() => {}) : video.pause());
@@ -3682,7 +3694,7 @@ video.addEventListener('volumechange', () => {
 });
 
 // ---------- keyboard shortcuts ----------
-const SHORTCUTS = [['Space / K', 'Play or pause'], ['J / L', 'Back / forward 10 seconds'], ['← / →', 'Back / forward 5 seconds'], ['↑ / ↓', 'Volume up / down'], ['M', 'Mute'], ['F', 'Full screen'], ['T', 'Theater mode'], ['C', 'Subtitles on or off'], ['I', 'Mini player'], ['0 – 9', 'Jump to 0%–90% of the video'], ['Home / End', 'Start / end of the video'], [', / .', 'Previous / next frame (paused)'], ['Shift + , / .', 'Slower / faster'], ['Shift + N', 'Next video'], ['Shift + P', 'Restart, or previous video'], ['Alt + ← / →', 'Back / forward in the app'], ['/', 'Search'], ['?', 'This list'], ['Esc', 'Close the player or a window']];
+const SHORTCUTS = [['Space / K', 'Play or pause'], ['J / L', 'Back / forward 10 seconds'], ['← / →', 'Back / forward 5 seconds'], ['↑ / ↓', 'Volume up / down'], ['M', 'Mute'], ['F', 'Full screen'], ['T', 'Theater mode'], ['C', 'Subtitles on or off'], ['I', 'Mini player'], ['0 – 9', 'Jump to 0%–90% of the video'], ['Home / End', 'Start / end of the video'], [', / .', 'Previous / next frame (paused)'], ['Shift + , / .', 'Slower / faster'], ['Shift + N', 'Next video'], ['Shift + P', 'Restart, or previous video'], ['Alt + ← / →', 'Back / forward in the app'], ['/', 'Search'], ['?', 'This list'], ['Esc', 'Close the player or a window'], ['In Music: S / R', 'Shuffle / repeat'], ['In Music: Shift + N / P', 'Next / previous song'], ['In Music: Alt + ← / →', 'Previous / next song']];
 function showShortcuts() {
   if ($('#hmodal')) return $('#hmodal').remove();
   const ov = document.createElement('div'); ov.id = 'hmodal'; ov.className = 'overlay';

@@ -33,6 +33,7 @@
       "main.js",
       "preload.js",
       "tvstream.js",
+      "tablet.js",
       "src/**/*",
       "package.json",
       "LICENSE",
