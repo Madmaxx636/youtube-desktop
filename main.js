@@ -1107,6 +1107,9 @@ const handlers = {
       const mixed = [];
       for (let n = 0; n < each; n++) for (const l of lists) if (l[n]) mixed.push(l[n]);
       vids = vids.concat(mixed);
+      // Every search failing (YouTube refusing this connection, say) is an error, not an empty home page: the page then keeps what it had.
+      const failed = !vids.length && res.find((r) => r.status === 'rejected');
+      if (failed) throw failed.reason;
     }
     return vids;
   },
