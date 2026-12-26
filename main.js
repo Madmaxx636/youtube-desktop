@@ -2015,6 +2015,8 @@ async function saveSong(id) {
     await require('stream/promises').pipeline(require('stream').Readable.fromWeb(res.body), fs.createWriteStream(part));
     if (st && fs.statSync(part).size !== st.size) throw new Error('The song was not saved completely. Try again.');
     fs.renameSync(part, path.join(offDir(), `${id}.${/webm/.test(st?.mime || res.headers.get('content-type') || '') ? 'webm' : 'm4a'}`));
+  } catch (e) {
+    throw e.message === 'terminated' ? new Error('The connection dropped while the song was being saved. Try again.') : e;
   } finally { fs.rmSync(part, { force: true }); if (token) removeStream(token); }
 }
 // offline://song/<id>: the kept file, in the pieces a player asks for when it seeks.
