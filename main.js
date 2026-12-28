@@ -700,7 +700,7 @@ function trimStream(st, keep) {
 // When a newer video takes over, the older streams stop downloading ahead (they still answer requests, e.g. for the mini player window).
 function retireStreams() {
   for (const st of streamsMap.values()) {
-    if (st.retired || st.warm) continue;
+    if (st.retired || st.warm || st.keep) continue;   // keep: being saved to a file
     st.retired = true; dropQueued(st);
     abortLookahead(st); // downloads of the old video already under way stop too
     trimStream(st, 4);
@@ -798,7 +798,7 @@ async function proxied(url, force, warm, ua) {
   if (!size || !/googlevideo\.com$/.test(u.hostname)) return url;
   await ensureProxy();
   while (streamsMap.size >= 10) { // make room: old finished streams first, then unused warm ones, never the one that is playing if avoidable
-    const all = [...streamsMap.entries()], victim = all.find(([, x]) => x.retired) || all.find(([, x]) => x.warm) || all[0];
+    const all = [...streamsMap.entries()], victim = all.find(([, x]) => x.retired) || all.find(([, x]) => x.warm) || all.find(([, x]) => !x.keep) || all[0];
     removeStream(victim[0]);
   }
   const token = crypto.randomBytes(12).toString('hex'), dur = Number(u.searchParams.get('dur')) || 0, policy = bufferPolicy();
@@ -2009,6 +2009,7 @@ async function saveSong(id) {
   if (r.via === 'ytdlp' && await vetting(r)) r = await resolveVideo(id, 'audio', { ...want, skip: ['ytdlp'] }, false, true);
   const local = await proxied(r.lines[0], true, false, r.ua), token = proxyToken(local), st = token && streamsMap.get(token);
   const part = path.join(offDir(), id + '.part');
+  if (st) st.keep = true;
   try {
     const res = await fetch(local);
     if (!res.ok || !res.body) throw new Error(`The song could not be saved (HTTP ${res.status}).`);
@@ -2191,6 +2192,7 @@ app.whenReady().then(() => {
   // Nothing in the app needs camera, microphone, location and so on: refuse every permission except full screen.
   require('electron').session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'fullscreen'));
   protocol.handle('offline', serveOffline);
+  try { for (const f of fs.readdirSync(offDir())) if (f.endsWith('.part')) fs.rmSync(path.join(offDir(), f), { force: true }); } catch {}   // songs cut off by quitting
   scheduleUpdateChecks();
   sweepOldCaches();
   innertube().catch(() => {}); // set the web session up in the background so the first page does not wait for it

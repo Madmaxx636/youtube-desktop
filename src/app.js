@@ -1992,7 +1992,7 @@ async function openVideo(v, opts = {}) {
   updateChannelRow(); renderToolbar();
   // The stream (yt-dlp) and the details (youtubei) are looked up at the same time, and the details are shown as soon as they arrive.
   const prog = lsGet('progress', {})[v.id];
-  let startAt = settings.resume && prog && prog.pct < 95 && prog.t > 2 ? prog.t : 0;
+  let startAt = opts.at || (settings.resume && prog && prog.pct < 95 && prog.t > 2 ? prog.t : 0);
   // Nothing saved here: continue from where YouTube says you stopped (it only gives a percentage, so work out the time from the length).
   const ytPct = ytProg[v.id] || v.watchedPct || 0;
   if (settings.resume && !startAt && ytPct >= 2 && ytPct < 95) {

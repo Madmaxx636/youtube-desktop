@@ -493,8 +493,7 @@
   const speedMenu = (e) => menu(e, [0.5, 0.75, 1, 1.25, 1.5, 2].map((v) => [tick_(M.speed === v) + (v === 1 ? 'Normal' : v + '×'), () => { M.speed = v; audio.defaultPlaybackRate = audio.playbackRate = v; }]));
   function watchIt() {
     const x = M.now, at = audio.currentTime || M.resume?.at || 0; leave();
-    openVideo({ id: x.id, title: x.title, channel: x.artist || x.sub });
-    if (at > 5) video.addEventListener('loadedmetadata', () => { video.currentTime = at; }, { once: true });
+    openVideo({ id: x.id, title: x.title, channel: x.artist || x.sub }, { at: at > 5 ? at : 0 });
   }
   async function rate(kind) {
     if (!M.now) return; if (!signed()) return say('Sign in to rate songs.');
