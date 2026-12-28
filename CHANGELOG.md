@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.20.0
+
+Better on touch screens and tablets, the missing features in Music, and settings that are easier to find.
+
+Settings:
 
 - Settings has a search box. Type what you are after ("dark mode", "subtitles", "not playing") and the matching settings appear, ready to change.
 - The settings pages are reorganized, and each option has one home:
