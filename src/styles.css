@@ -467,6 +467,7 @@ button[hidden]{display:none !important}
 #up-head{margin-bottom:8px}
 .up-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .up-top h3{margin:0;font-size:1.05em}
+#up-head{grid-column:1/-1}   /* the suggestions are a grid in several layouts: the heading takes a whole row */
 .up-auto{display:flex;align-items:center;gap:8px;color:var(--fg2);cursor:pointer;font-size:.9em}
 .up-queue{background:var(--bg2);border-radius:12px;padding:8px;margin-bottom:10px}
 .up-qh{display:flex;align-items:center;gap:8px;font-weight:600;padding:2px 4px 8px}
@@ -675,7 +676,7 @@ body.no-toolbar #toolbar-wrap{display:none}
 #comments-box .cm:first-child{border-top:0}
 
 /* comment placement: the right-hand column holds the comments (above up next / related) when they are set to the side */
-#watch.rel-hidden:not(.cm-side) #right-col{display:none}
+#watch.rel-hidden:not(.cm-side):not(.lay-stack) #right-col{display:none}
 #watch.cm-side.rel-below,#watch.cm-side.rel-hidden,#watch.cm-side.theater.rel-below,#watch.cm-side.theater.rel-hidden{grid-template-columns:minmax(0,1fr) var(--related-w,400px);grid-template-areas:"player related" "details related"}
 #watch.cm-side.theater,#watch.cm-side.theater.rel-below,#watch.cm-side.theater.rel-hidden{grid-template-areas:"player player" "details related"}
 #watch.cm-side.rel-below #related{display:flex;flex-direction:column;grid-template-columns:none}
@@ -683,21 +684,19 @@ body.no-toolbar #toolbar-wrap{display:none}
 #watch.cm-side.rel-below #related .card .th{width:calc(var(--related-w,400px)*.5);border-radius:8px}
 /* one column for narrow and upright windows: picture, details, then what is next or the comments */
 #stack-tabs{display:none}
-#watch.lay-stack{grid-template-columns:minmax(0,1fr);grid-template-areas:"player" "details" "related";grid-template-rows:auto auto auto}
+#watch.lay-stack{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"player" "details" "related"!important;grid-template-rows:auto auto auto!important}
 #watch.lay-stack #stack-tabs{display:flex;gap:8px;border-bottom:1px solid var(--line);padding-bottom:10px}
 #watch.lay-stack #stack-tabs button{flex:1;min-height:42px;border-radius:21px;font-weight:600}
 #watch.lay-stack #stack-tabs button.on{background:var(--fg);color:var(--bg)}
 #watch.lay-stack #right-col{display:flex}
-#watch.lay-stack #right-col[data-s=next] #side-comments,#watch.lay-stack #right-col[data-s=next] #chat-box,#watch.lay-stack #right-col[data-s=comments] :is(#rc-chipwrap,#related){display:none}
+#watch.lay-stack:not(.rel-hidden) #right-col[data-s=next] :is(#side-comments,#chat-box),#watch.lay-stack #right-col[data-s=comments] :is(#rc-chipwrap,#related){display:none}
 #watch.lay-stack #c-place{display:none}
 #watch.lay-stack #side-comments #comments-box{max-height:none;overflow:visible}
 #watch.lay-stack #side-comments #comments-box header{position:static}
 #watch.lay-stack #related{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
-#watch.lay-stack #related .up-top,#watch.rel-below:not(.cm-side) #related .up-top{grid-column:1/-1}
 #watch.lay-stack #related .card{display:block}
 #watch.lay-stack #related .card .th{width:auto;border-radius:12px}
 #watch.lay-stack.rel-hidden #stack-tabs,#watch.lay-stack.rel-hidden #related,#watch.lay-stack.rel-hidden #rc-chipwrap{display:none}
-#watch.lay-stack.rel-hidden #side-comments{display:block!important}
 #watch.lay-stack.theater #player-box{height:min(70vh,56.25vw)}
 #side-comments #comments-box{margin-bottom:0;max-height:calc(var(--c-side-h,75) * 1vh);overflow:auto}
 #side-comments #comments-box header{position:sticky;top:-12px;z-index:3;background:var(--bg2);padding:10px 0 8px;margin-top:-12px}
@@ -1093,9 +1092,9 @@ body.touch .np-row{padding:14px}
 #watch.rc-on.rel-below,#watch.rc-on.rel-hidden,#watch.rc-on.theater.rel-below,#watch.rc-on.theater.rel-hidden{grid-template-columns:minmax(0,1fr) var(--related-w,400px);grid-template-areas:"player related" "details related"}
 #watch.rc-on.theater,#watch.rc-on.theater.rel-below,#watch.rc-on.theater.rel-hidden{grid-template-areas:"player player" "details related"}
 #watch.rel-hidden.rc-on #right-col{display:flex}
-#watch.rc-on.rel-below #related{display:flex;flex-direction:column;grid-template-columns:none}
-#watch.rc-on.rel-below #related .card{display:flex}
-#watch.rc-on.rel-below #related .card .th{width:calc(var(--related-w,400px)*.42);border-radius:8px}
+#watch.rc-on.rel-below:not(.lay-stack) #related{display:flex;flex-direction:column;grid-template-columns:none}
+#watch.rc-on.rel-below:not(.lay-stack) #related .card{display:flex}
+#watch.rc-on.rel-below:not(.lay-stack) #related .card .th{width:calc(var(--related-w,400px)*.42);border-radius:8px}
 
 /* "Close the player?" over the floating video */
 #mini-ui.asking{opacity:1!important}
