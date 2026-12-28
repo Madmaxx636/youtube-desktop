@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.1
 
 - Fixed: in a half-screen or upright window, the video's title and details could be squeezed into a narrow strip beside the suggestions. It happened with the "In this video" box showing and theater mode on, or suggested videos set to below or hidden.
 - Fixed: the "Up next" heading took up a video's place in the grid of suggestions, leaving a gap.
